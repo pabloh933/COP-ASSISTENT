@@ -165,8 +165,10 @@
 
         .notepad-wrapper {
             flex: 1; padding: 10px 20px; overflow: hidden;
-            display: flex; justify-content: center; align-items: center;
+            display: flex; justify-content: center; align-items: flex-start;
+            overflow-y: auto;
         }
+        .notepad-wrapper .notepad { margin: auto 0; }
 
         .notepad {
             background: var(--bg-element);
@@ -234,6 +236,21 @@
         .btn-modal-confirm:hover { background: #e0e0e0; transform: translateY(-2px); box-shadow: 0 4px 15px rgba(255,255,255,0.15); }
         .btn-modal-confirm:active { transform: translateY(1px); }
 
+        .btn-action:focus-visible, .btn-new:focus-visible, .torpedo-item:focus-visible, .btn-modal:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+        /* CELULAR: lista em cima, editor embaixo (antes a lista ocupava a tela toda) */
+        @media (max-width: 700px) {
+            body { flex-direction: column; height: 100dvh; }
+            .sidebar { width: 100%; max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border-color); }
+            .sidebar-header { padding: 10px 14px; }
+            .btn-new { margin: 10px 14px; padding: 10px; }
+            .torpedo-list { padding: 0 14px 12px; }
+            .top-actions { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+            .notepad-wrapper { padding: 8px; }
+            .notepad { padding: 14px; font-size: 0.8rem; }
+            .custom-modal-content { width: calc(100% - 32px); padding: 22px; }
+        }
+
     </style>
 </head>
 <body>
@@ -267,7 +284,7 @@
         <div class="top-actions">
             <div id="activeTimerDisplay">--:--</div>
             <div>
-                <button class="btn-action btn-copy" onclick="copiarEAtualizar(event)">COPIAR</button>
+                <button class="btn-action btn-copy" onclick="copiarEAtualizar(event)" title="Copia o texto e reinicia a contagem de 1 hora">COPIAR</button>
                 <button id="btnFinish" class="btn-action btn-close" onclick="encerrarTorpedo(event)">EXCLUIR</button>
             </div>
         </div>
@@ -306,15 +323,42 @@
             contadorTorpedos: contadorTorpedos,
             idTorpedoAtivo: idTorpedoAtivo
         };
-        localStorage.setItem(CACHE_KEY, JSON.stringify(estado));
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(estado)); } catch (_) {}
+    }
+
+    // --- PRAZO POR HORÁRIO ---
+    // Antes o tempo era um contador que diminuía 1 por segundo: parava com a aba em segundo plano
+    // (o navegador desacelera) e congelava com a página fechada. Agora cada evento guarda o
+    // horário-limite e o tempo restante é calculado a partir do relógio.
+    const CICLO_MS = 3600 * 1000;
+
+    function migrarTorpedo(t) {
+        if (typeof t.prazo !== 'number') {
+            const seg = Number(t.tempo) || 0;
+            t.prazo = Date.now() + (t.atrasado ? -seg : seg) * 1000;
+        }
+        delete t.tempo; delete t.atrasado;
+        t.dados = t.dados || {};
+        return t;
+    }
+
+    function situacao(t) {
+        const resto = Math.round((t.prazo - Date.now()) / 1000);
+        const atrasado = resto <= 0;
+        const seg = Math.abs(resto);
+        const h = Math.floor(seg / 3600);
+        const m = Math.floor((seg % 3600) / 60).toString().padStart(2, '0');
+        const s = (seg % 60).toString().padStart(2, '0');
+        return { atrasado, texto: (h ? h + ':' : '') + m + ':' + s };
     }
 
     function carregarCacheGlobal() {
-        const estadoSalvo = localStorage.getItem(CACHE_KEY);
+        let estadoSalvo = null;
+        try { estadoSalvo = localStorage.getItem(CACHE_KEY); } catch (_) {}
         if (estadoSalvo) {
             try {
                 const estado = JSON.parse(estadoSalvo);
-                torpedos = estado.torpedos || [];
+                torpedos = (estado.torpedos || []).map(migrarTorpedo);
                 contadorTorpedos = estado.contadorTorpedos || 1;
                 
                 renderizarLista();
@@ -398,19 +442,20 @@
 
     function animateParticles() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        particles.forEach((p, index) => {
-            p.update(); p.draw(ctx);
-            if (p.life <= 0) particles.splice(index, 1);
-        });
-        requestAnimationFrame(animateParticles);
+        particles = particles.filter(p => p.life > 0);
+        particles.forEach(p => { p.update(); if (p.life > 0) p.draw(ctx); });
+        ctx.globalAlpha = 1;
+        if (particles.length) requestAnimationFrame(animateParticles);
+        else animando = false;
     }
-    animateParticles();
+    let animando = false;
 
     function triggerDopamine(e, intensity = 1) {
         const rect = e.target.getBoundingClientRect();
         const x = rect.left + rect.width / 2; const y = rect.top + rect.height / 2;
         const count = 25 * intensity;
         for(let i=0; i<count; i++) particles.push(new Particle(x, y, intensity));
+        if (!animando) { animando = true; requestAnimationFrame(animateParticles); }
     }
 
     document.addEventListener('keydown', function(e) {
@@ -435,8 +480,7 @@
         const novoTorpedo = {
             id: novoId,
             nome: novoNome.trim().toUpperCase(),
-            tempo: 3600,
-            atrasado: false,
+            prazo: Date.now() + CICLO_MS,
             dados: {}
         };
         campos.forEach(c => novoTorpedo.dados[c] = "");
@@ -488,70 +532,77 @@
         if (!idTorpedoAtivo) return;
         const torpedo = torpedos.find(t => t.id === idTorpedoAtivo);
         campos.forEach(c => {
-            document.getElementById('f_' + c).textContent = torpedo.dados[c];
+            document.getElementById('f_' + c).textContent = torpedo.dados[c] || "";
         });
     }
 
     function renderizarLista() {
         const divLista = document.getElementById('listaTorpedosHTML');
-        divLista.innerHTML = ''; 
+        divLista.innerHTML = '';
 
         torpedos.forEach(t => {
-            const m = Math.floor(Math.abs(t.tempo) / 60).toString().padStart(2, '0');
-            const s = (Math.abs(t.tempo) % 60).toString().padStart(2, '0');
-            
             const div = document.createElement('div');
-            div.className = `torpedo-item ${t.id === idTorpedoAtivo ? 'active' : ''} ${t.atrasado ? 'atrasado' : ''}`;
+            div.className = 'torpedo-item' + (t.id === idTorpedoAtivo ? ' active' : '');
+            div.dataset.id = t.id;
+            div.tabIndex = 0;
             div.onclick = () => selecionarTorpedo(t.id);
+            div.onkeydown = e => { if (e.key === 'Enter' && e.target === div) selecionarTorpedo(t.id); };
 
-            const statusTempo = t.atrasado ? `PONTO CRÍTICO: ${m}:${s}` : `CONTAGEM: ${m}:${s}`;
-            
-            div.innerHTML = `
-                <div class="torpedo-header-row">
-                    <div class="torpedo-title" title="${t.nome}">${t.nome}</div>
-                    <button class="btn-edit-name" onclick="renomearTorpedo('${t.id}', event)" title="Renomear">✏️</button>
-                </div>
-                <div class="torpedo-timer ${t.atrasado ? 'red' : ''}">${statusTempo}</div>
-            `;
+            const row = document.createElement('div');
+            row.className = 'torpedo-header-row';
+            const titulo = document.createElement('div');
+            titulo.className = 'torpedo-title';
+            titulo.textContent = t.nome;          // textContent: nome com < ou " não quebra a tela
+            titulo.title = t.nome;
+            const btn = document.createElement('button');
+            btn.className = 'btn-edit-name';
+            btn.type = 'button';
+            btn.title = 'Renomear';
+            btn.textContent = '✏️';
+            btn.onclick = e => renomearTorpedo(t.id, e);
+            row.append(titulo, btn);
+
+            const timer = document.createElement('div');
+            timer.className = 'torpedo-timer';
+            div.append(row, timer);
             divLista.appendChild(div);
         });
+        atualizarTimers();
+    }
+
+    // Atualiza só os textos do relógio (antes a lista era recriada a cada segundo,
+    // o que às vezes "engolia" cliques e piscava o hover)
+    function atualizarTimers() {
+        document.querySelectorAll('#listaTorpedosHTML .torpedo-item').forEach(div => {
+            const t = torpedos.find(x => x.id === div.dataset.id);
+            if (!t) return;
+            const st = situacao(t);
+            div.classList.toggle('atrasado', st.atrasado);
+            const timer = div.querySelector('.torpedo-timer');
+            timer.classList.toggle('red', st.atrasado);
+            timer.textContent = st.atrasado ? `PONTO CRÍTICO: +${st.texto}` : `CONTAGEM: ${st.texto}`;
+        });
+        atualizarDisplayTempoAtivo();
     }
 
     function atualizarDisplayTempoAtivo() {
         if (!idTorpedoAtivo) return;
         const t = torpedos.find(t => t.id === idTorpedoAtivo);
         if (!t) return;
-        const m = Math.floor(Math.abs(t.tempo) / 60).toString().padStart(2, '0');
-        const s = (Math.abs(t.tempo) % 60).toString().padStart(2, '0');
+        const st = situacao(t);
         const display = document.getElementById('activeTimerDisplay');
 
-        if (t.atrasado) {
+        if (st.atrasado) {
             display.style.color = 'var(--text-main)';
-            display.innerText = `[ALERTA DE PRAZO] ${m}:${s}`;
+            display.innerText = `[ALERTA DE PRAZO] +${st.texto}`;
         } else {
             display.style.color = 'var(--text-muted)';
-            display.innerText = `ATUALIZAÇÃO EM: ${m}:${s}`;
+            display.innerText = `ATUALIZAÇÃO EM: ${st.texto}`;
         }
     }
 
-    setInterval(() => {
-        let sofreuAlteracao = false;
-        torpedos.forEach(t => {
-            if (!t.atrasado) {
-                t.tempo--;
-                sofreuAlteracao = true;
-                if (t.tempo <= 0) { t.atrasado = true; t.tempo = 0; }
-            } else { 
-                t.tempo++; 
-                sofreuAlteracao = true;
-            }
-        });
-        if (sofreuAlteracao) {
-            renderizarLista();
-            atualizarDisplayTempoAtivo();
-            salvarCacheGlobal(); // Garante que o timer persista perfeitamente se a página cair
-        }
-    }, 1000);
+    setInterval(atualizarTimers, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizarTimers(); });
 
     async function copiarEAtualizar(event) {
         if (!idTorpedoAtivo) return;
@@ -571,19 +622,41 @@
             text += lineText + (index < arr.length - 1 ? "\n" : "");
         });
 
-        try {
-            await navigator.clipboard.writeText(text);
-            const t = torpedos.find(t => t.id === idTorpedoAtivo);
-            t.tempo = 3600; t.atrasado = false;
-            
-            renderizarLista();
-            atualizarDisplayTempoAtivo();
-            salvarCacheGlobal();
-            triggerDopamine(event, 1);
-        } catch (err) {
-            console.error("Erro ao copiar: ", err);
+        const ok = await copiarTexto(text);
+        if (!ok) {
+            alert("Não foi possível copiar automaticamente. A contagem NÃO foi reiniciada.");
+            return;
         }
+        const t = torpedos.find(t => t.id === idTorpedoAtivo);
+        t.prazo = Date.now() + CICLO_MS;
+        atualizarTimers();
+        salvarCacheGlobal();
+        triggerDopamine(event, 1);
     }
+
+    async function copiarTexto(texto) {
+        if (navigator.clipboard && window.isSecureContext) {
+            try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}
+        }
+        const area = document.createElement('textarea');
+        area.value = texto;
+        area.setAttribute('readonly', '');
+        area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        area.remove();
+        return ok;
+    }
+
+    // Colar sempre como texto simples (antes colava formatação/HTML de outros sistemas)
+    document.addEventListener('paste', e => {
+        if (!e.target.hasAttribute || !e.target.hasAttribute('contenteditable')) return;
+        e.preventDefault();
+        const txt = (e.clipboardData || window.clipboardData).getData('text').replace(/\s*\n\s*/g, ' ');
+        document.execCommand('insertText', false, txt);
+    });
 
     function validarEncerramento() {
         const e4 = document.getElementById('f_e4').textContent.trim();
@@ -600,6 +673,8 @@
 
     function encerrarTorpedo(event) {
         if(document.getElementById('btnFinish').disabled) return;
+        const t = torpedos.find(t => t.id === idTorpedoAtivo);
+        if (!confirm(`Excluir o evento "${t ? t.nome : ''}"? Essa ação não pode ser desfeita.`)) return;
         triggerDopamine(event, 2.5);
 
         setTimeout(() => {

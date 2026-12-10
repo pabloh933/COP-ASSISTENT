@@ -29,14 +29,24 @@ header>*{position:relative}
 .brand{display:flex;align-items:center;gap:.65rem;font-size:1.3rem;font-weight:800;letter-spacing:-.01em}
 .brand i{font-style:normal;width:2.3rem;height:2.3rem;border-radius:.6rem;background:var(--accent);display:grid;place-items:center;font-size:1.1rem;box-shadow:0 8px 18px -6px rgba(249,115,38,.7)}
 .brand b{color:var(--accent);font-weight:800}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.autor{font-size:.68rem;font-weight:500;letter-spacing:.02em;color:rgba(255,255,255,.7);margin-top:.15rem}
 .base{font-size:.8rem;color:rgba(255,255,255,.78);display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;padding:.3rem .8rem;border-radius:999px;background:var(--glass);border:1px solid var(--glass-line)}
 .base b{color:#fed7aa;font-weight:700}
 .base a{color:#fdba74;cursor:pointer;text-decoration:underline}
 .spin{display:inline-block;width:.85rem;height:.85rem;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:var(--accent);animation:gira .8s linear infinite;vertical-align:-2px;margin-right:.4rem}
 .base{ margin-left:auto;}
 @keyframes gira{to{transform:rotate(360deg)}}
+.modo{margin-left:.6rem;font-size:.75rem;color:#fdba74;background:none;border:1px solid rgba(253,186,116,.5);border-radius:999px;padding:.25rem .7rem;cursor:pointer}
+.modo:hover{background:rgba(249,115,38,.2)}
+.ajuda{max-width:34rem;text-align:left;background:#fff;border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:.9rem;padding:1.1rem 1.2rem;color:var(--txt);box-shadow:0 10px 30px -12px rgba(10,37,69,.3)}
+.ajuda h3{font-size:1rem;color:var(--primary);margin-bottom:.5rem}
+.ajuda ol{margin:.4rem 0 .8rem 1.2rem;font-size:.86rem;line-height:1.55}
+.ajuda .acts{display:flex;gap:.5rem;flex-wrap:wrap}
+.ajuda .btn:not(.pri){background:#f1f5f9;border-color:var(--line);color:var(--ink)}
+.ajuda small{display:block;margin-top:.7rem;color:var(--mut);font-size:.76rem}
 
-.toolbar{ position:relative; z-index:1001; display:grid; gap:.6rem; grid-template-columns: minmax(250px,1fr) auto minmax(250px,1fr) auto auto auto auto; align-items:end; padding:.6rem; border-radius:1rem; background:var(--glass); border:1px solid var(--glass-line); backdrop-filter:blur(8px);}
+.toolbar{ position:relative; z-index:1001; display:grid; gap:.6rem; grid-template-columns: minmax(150px,1fr) auto minmax(150px,1fr) auto auto auto auto; align-items:end; padding:.6rem; border-radius:1rem; background:var(--glass); border:1px solid var(--glass-line); backdrop-filter:blur(8px);}
 .campo{position:relative;flex:1;min-width:14rem}
 .campo label{display:block;font-size:.76rem;color:#cbd5e1;margin-bottom:.25rem;font-weight:500}
 input[type=text]{width:100%;height:2.6rem;padding:0 .9rem;border:0;border-radius:.75rem;background:#fff;color:var(--ink);font-size:.95rem;outline:none;text-transform:uppercase}
@@ -142,6 +152,7 @@ iframe{width:100%;height:100%;border:0;background:#fff}
   .mf{flex-direction:column}.mf .btn{width:100%}
 }
 
+@media (max-width: 1100px) and (min-width: 901px){ .toolbar{ grid-template-columns:1fr auto 1fr auto; } .campo{ min-width:0; } }
 @media (max-width: 900px){ .toolbar{ grid-template-columns:1fr; } .campo{ width:100%; } .toolbar .btn{ width:100%; } .linkbar{ width:95%; margin:.5rem auto; }}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -149,8 +160,9 @@ iframe{width:100%;height:100%;border:0;background:#fff}
 <body>
 <header>
   <div class="hl">
-    <div class="brand"><i>🚀</i><span>COP <b>Smart Analyzer</b></span></div>
+    <div class="brand"><i>🚀</i><div class="brand-txt"><span>COP <b>Smart Analyzer</b></span><small class="autor">Criado por COP: Pablo H Alves</small></div></div>
     <div class="base" id="base"><span><span class="spin"></span>carregando base de conexões…</span></div>
+    <button class="modo" id="modo" type="button" hidden></button>
   </div>
 
   <div class="toolbar">
@@ -240,11 +252,21 @@ iframe{width:100%;height:100%;border:0;background:#fff}
    (repositório público). Atualizou o .json lá, atualizou aqui.
    ========================================================= */
 const CONFIG = {
-    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-ASSISTENT/main/Dados/Sites_da_m%C3%B3vel_CSV-tratado.json"
+    arquivoLocal: "../Dados/Sites_da_m%C3%B3vel_CSV-tratado.json",   /* mesmo site (GitHub Pages) — mais rápido */
+    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-ASSISTENT/main/Dados/Sites_da_m%C3%B3vel_CSV-tratado.json",
+    urlCDN: "https://cdn.jsdelivr.net/gh/pabloh933/COP-ASSISTENT@main/Dados/Sites_da_m%C3%B3vel_CSV-tratado.json"
 };
 
 const URL_GRBS = "http://www-grbs.embratel.net.br/grb/topologia_rede/www/executar_comandos_ssh.php?arg0=_%5DC%3C%3B%3DC%40%3BA&id_rede=33&eqpto=";
 const CHAVE_HISTORICO = "historicoCOP";
+/* O GRBS é http://. Navegadores BLOQUEIAM página http dentro de site https (o GitHub Pages é https),
+   então pelo site os painéis ficavam em branco. Nesse caso a consulta abre em nova aba;
+   abrindo o arquivo salvo no computador (file://) os painéis lado a lado continuam funcionando. */
+const BLOQUEIO_HTTP = location.protocol === "https:" && /^http:/i.test(URL_GRBS);
+/* "modo painel": a pessoa liberou "Conteúdo não seguro" para este site no navegador (uma vez só) */
+const CHAVE_MODO = "grb:painelNoSite";
+let modoPainel = (() => { try { return localStorage.getItem(CHAVE_MODO) === "1"; } catch (_) { return false; } })();
+const podeEmbutir = () => !BLOQUEIO_HTTP || modoPainel;
 const LIMITE_HISTORICO = 30;
 
 const $ = id => document.getElementById(id);
@@ -308,16 +330,9 @@ const eq1 = $("eq1"), eq2 = $("eq2");
 let estado = { a: "", b: "", diretos: [], sel: null, linkKey: "" };
 let aberto = { a: "", b: "", portaA: "", portaB: "", obs: "" };
 
-/* Apenas reanalisa sem apagar o outro campo */
-eq1.addEventListener("input", () => {
-  estado.linkKey = "";
-  analisar();
-});
-
-eq2.addEventListener("input", () => {
-  estado.linkKey = "";
-  analisar();
-});
+/* Apenas reanalisa sem apagar o outro campo (o autocompletar abaixo chama analisar) */
+eq1.addEventListener("input", () => { estado.linkKey = ""; });
+eq2.addEventListener("input", () => { estado.linkKey = ""; });
 
 function analisar(op = {}) {
   const a = norm(eq1.value), b = norm(eq2.value);
@@ -426,27 +441,73 @@ $("verConexoes").onclick = () => $("drawer").classList.contains("open") ? fechar
    ABRIR EQUIPAMENTOS
    ========================================================= */
 const tmLoad = {};
+const PH_PADRAO = {};
 function painel(lado, nome) {
-  const frame = $("frame" + lado);
+  const frame = $("frame" + lado), ph = $("ph" + lado);
+  if (!(lado in PH_PADRAO)) PH_PADRAO[lado] = ph.innerHTML;
+  if (!podeEmbutir()) {
+    frame.src = "about:blank";
+    ph.style.display = "grid";
+    ph.innerHTML = nome
+      ? `<div class="ajuda">
+           <h3>Ver a consulta aqui dentro</h3>
+           <p style="font-size:.86rem">O GRBS usa <b>http</b> e o site está em <b>https</b>, então o navegador bloqueia. Libere só para este site, uma única vez:</p>
+           <ol>
+             <li>Clique no ícone à esquerda do endereço (cadeado / “Ver informações do site”).</li>
+             <li>Abra <b>Configurações do site</b> (Chrome) ou <b>Permissões deste site</b> (Edge).</li>
+             <li>Em <b>Conteúdo não seguro</b>, escolha <b>Permitir</b>.</li>
+             <li>Volte aqui e clique em <b>Já liberei</b>.</li>
+           </ol>
+           <div class="acts">
+             <button class="btn pri" type="button" data-liberei>Já liberei — mostrar aqui</button>
+             <a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(URL_GRBS + encodeURIComponent(nome))}" target="_blank" rel="noopener">Abrir ${esc(nome)} em nova aba ↗</a>
+           </div>
+           <small>Se a opção não aparecer, o navegador da empresa pode estar travado pela TI — use a nova aba ou o arquivo salvo no computador.</small>
+         </div>`
+      : PH_PADRAO[lado];
+    return;
+  }
   $("ph" + lado).style.display = nome ? "none" : "grid";
   $("ld" + lado).classList.toggle("on", !!nome);
   clearTimeout(tmLoad[lado]);
   if (nome) tmLoad[lado] = setTimeout(() => $("ld" + lado).classList.remove("on"), 5000);   // some o aviso mesmo se a página demorar a "terminar"
   frame.src = nome ? URL_GRBS + encodeURIComponent(nome) : "about:blank";
 }
+function definirModo(ligado) {
+  modoPainel = ligado;
+  try { localStorage.setItem(CHAVE_MODO, ligado ? "1" : "0"); } catch (_) {}
+  atualizarBotaoModo();
+  painel("A", aberto.a); painel("B", aberto.b);
+}
+function atualizarBotaoModo() {
+  const b = $("modo");
+  b.hidden = !BLOQUEIO_HTTP;
+  b.textContent = modoPainel ? "Painéis aqui: ligado" : "Painéis aqui: desligado";
+  b.title = modoPainel
+    ? "Clique para voltar a abrir as consultas em nova aba (use se os painéis ficarem em branco)"
+    : "Clique se já liberou “Conteúdo não seguro” para este site no navegador";
+}
+$("modo").onclick = () => {
+  definirModo(!modoPainel);
+  toast(modoPainel ? "Painéis ligados. Se ficarem em branco, a liberação no navegador ainda não está ativa (recarregue a página)." : "Consultas voltam a abrir em nova aba.", true);
+};
+document.querySelector(".frames").addEventListener("click", e => {
+  if (e.target.closest("[data-liberei]")) { definirModo(true); toast("Painéis ligados. Se ficarem em branco, recarregue a página depois de liberar.", true); }
+});
+atualizarBotaoModo();
 $("frameA").addEventListener("load", () => $("ldA").classList.remove("on"));
 $("frameB").addEventListener("load", () => $("ldB").classList.remove("on"));
 
 function renderTitulos() {
   const mk = (lado, nome, porta, obs) => {
-    if (!nome) return `<span class="lado">${lado}</span><span class="nome" style="color:var(--muted);font-weight:500">Equipamento ${lado}</span>`;
+    if (!nome) return `<span class="lado">${lado}</span><span class="nome" style="color:var(--mut2);font-weight:500">Equipamento ${lado}</span>`;
     return `<span class="lado">${lado}</span><span class="nome">${esc(nome)}</span>` +
       (porta ? `<span class="porta" title="Porta identificada na base">${esc(porta)}</span>` : "") +
       (obs ? tagsObs(obs) : "") +
       `<span class="acoes">
         <button class="ia" type="button" data-copy="${esc(nome)}" title="Copiar nome do equipamento">Copiar nome</button>
         ${porta ? `<button class="ia" type="button" data-copy="${esc(porta)}" title="Copiar porta">Copiar porta</button>` : ""}
-        <a class="ia" href="${URL_GRBS + encodeURIComponent(nome)}" target="_blank" rel="noopener" title="Abrir em nova aba">↗</a></span>`;
+        <a class="ia" href="${esc(URL_GRBS + encodeURIComponent(nome))}" target="_blank" rel="noopener" title="Abrir em nova aba">↗</a></span>`;
   };
   $("tituloA").innerHTML = mk("A", aberto.a, aberto.portaA, aberto.obs);
   $("tituloB").innerHTML = mk("B", aberto.b, aberto.portaB, "");
@@ -455,9 +516,14 @@ document.querySelector(".frames").addEventListener("click", e => {
   const c = e.target.closest("[data-copy]"); if (c) copiar(c.dataset.copy, "✅ Copiado: " + c.dataset.copy);
 });
 
-function abrir() {
+function abrir(op = {}) {
   const a = norm(eq1.value), b = norm(eq2.value);
   if (!a && !b) { toast("Informe pelo menos um equipamento.", true); eq1.focus(); return; }
+  if (op.abas && !podeEmbutir()) {                       // clique em "Abrir Ambos": abre as consultas em abas
+    let bloqueou = false;
+    for (const n of [a, b]) if (n && !window.open(URL_GRBS + encodeURIComponent(n), "_blank")) bloqueou = true;
+    if (bloqueou) toast("O navegador bloqueou uma das abas — use os botões nos painéis (ou permita pop-ups).", true);
+  }
   analisar();
   const sel = a && b ? estado.sel : null;
   aberto = { a, b, portaA: sel ? sel.porta : "", portaB: sel ? sel.portaPeer : "", obs: sel ? sel.obs : "" };
@@ -509,7 +575,7 @@ function autocompletar(input, box, lado) {
       on = (on + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; rows[on].classList.add("on");
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (on > -1 && itens[on]) escolher(itens[on]); else { fechar(); abrir(); }
+      if (on > -1 && itens[on]) escolher(itens[on]); else { fechar(); abrir({ abas: true }); }
     } else if (e.key === "Escape") fechar();
   });
   box.addEventListener("mousedown", e => { const r = e.target.closest("[data-i]"); if (r) { e.preventDefault(); escolher(itens[+r.dataset.i]); } });
@@ -557,7 +623,10 @@ $("limpaHist").onclick = () => { if (lerHistorico().length && confirm("Deseja ap
    CARGA DA BASE: servidor local → GitHub → jsDelivr → cópia salva → arquivo manual
    ========================================================= */
 function fontes() {
-  return [{ nome: "GitHub", url: CONFIG.urlBase }];
+  const f = [];
+  if (/^https?:$/.test(location.protocol)) f.push({ nome: "Site (GitHub Pages)", url: CONFIG.arquivoLocal });
+  f.push({ nome: "GitHub Raw", url: CONFIG.urlBase }, { nome: "jsDelivr (CDN)", url: CONFIG.urlCDN });
+  return f;
 }
 const idb = (modo, val) => new Promise(res => {
   try {
@@ -582,8 +651,8 @@ async function baixar(url) {
 function usarBase(rows, fonte, salvar) {
   if (!Array.isArray(rows) || !rows.length || !("PONTA A" in rows[0])) throw new Error("formato inesperado");
   indexar(rows); FONTE = fonte;
-  statusBase(`<span><b>${fmt(TOTAL_LINKS)}</b> conexões • <b>${fmt(POR.size)}</b> equipamentos • fonte: ${esc(fonte)}</span> <a id="lnkAtualizar">atualizar</a> <a id="lnkArquivo">carregar arquivo</a>`);
-  $("lnkAtualizar").onclick = carregar; $("lnkArquivo").onclick = () => abrirModalBase();
+  statusBase(`<span><b>${fmt(TOTAL_LINKS)}</b> conexões • <b>${fmt(POR.size)}</b> equipamentos • fonte: ${esc(fonte)}</span> <a id="lnkAtualizar" href="#" role="button">atualizar</a> <a id="lnkArquivo" href="#" role="button">carregar arquivo</a>`);
+  $("lnkAtualizar").onclick = e => { e.preventDefault(); carregar(); }; $("lnkArquivo").onclick = e => { e.preventDefault(); abrirModalBase(); };
   if (salvar) idb("put", rows);
   $("mBase").style.display = "none";
   analisar();
@@ -597,12 +666,13 @@ async function carregar() {
   }
   const c = await idb("get");
   if (c) { try { usarBase(c, "cópia salva neste navegador", false); toast("⚠️ Base online indisponível — usando a última cópia salva."); return; } catch (_) {} }
-  statusBase(`<span>⚠️ base não carregada</span> <a id="lnkArquivo">carregar arquivo</a>`);
-  $("lnkArquivo").onclick = () => abrirModalBase(erros);
+  statusBase(`<span>⚠️ base não carregada</span> <a id="lnkArquivo" href="#" role="button">carregar arquivo</a>`);
+  $("lnkArquivo").onclick = e => { e.preventDefault(); abrirModalBase(erros); };
   abrirModalBase(erros);
 }
 function abrirModalBase(erros = []) {
-  $("bTxt").textContent = "Não consegui baixar a base do GitHub. Confira a conexão e se o repositório é público — ou selecione o arquivo .json manualmente (ele fica salvo neste navegador para as próximas vezes).";
+  $("bTxt").textContent = erros.length ? "Não consegui baixar a base do GitHub." : "Selecione um arquivo .json da base de conexões.";
+  if (erros.length) $("bTxt").textContent += " Confira a conexão e se o repositório é público — ou selecione o arquivo .json manualmente (ele fica salvo neste navegador para as próximas vezes).";
   $("bErros").innerHTML = erros.map(([n, u, m]) => `<li><b>${esc(n)}</b> — ${esc(m)}<br>${esc(u)}</li>`).join("");
   $("mBase").style.display = "block";
 }
@@ -630,7 +700,7 @@ async function copiar(t, msg) {
 }
 let tt; function toast(m, aviso) { const t = $("toast"); t.textContent = m; t.className = "show" + (aviso ? " warn" : ""); clearTimeout(tt); tt = setTimeout(() => t.className = "", 2400); }
 
-$("abrir").onclick = abrir; $("limpar").onclick = limparTudo; $("inverter").onclick = inverter;
+$("abrir").onclick = () => abrir({ abas: true }); $("limpar").onclick = limparTudo; $("inverter").onclick = inverter;
 document.querySelectorAll("[data-fecha]").forEach(b => b.onclick = () => $(b.dataset.fecha).style.display = "none");
 document.querySelectorAll(".overlay").forEach(o => o.addEventListener("click", e => { if (e.target === o) o.style.display = "none"; }));
 document.addEventListener("keydown", e => { if (e.key === "Escape") { fecharDrawer(); document.querySelectorAll(".overlay").forEach(o => o.style.display = "none"); } });

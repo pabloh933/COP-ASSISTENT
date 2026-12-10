@@ -244,7 +244,7 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
 
 <footer>
   © 2026 CSL 2.0 • Cadastro de Localização — Pablo H Alves
-  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar">atualizar base</a> • <a id="troca">carregar arquivo</a></span></small>
+  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar" href="#" role="button">atualizar base</a> • <a id="troca" href="#" role="button">carregar arquivo</a></span></small>
 </footer>
 
 <div id="toast" role="status"></div>
@@ -255,7 +255,9 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
    (o repositório precisa ser PÚBLICO para o site conseguir ler o arquivo)
    ===================================================================== */
 const CONFIG = {
-    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-ASSISTENT/main/Dados/Dados-CLS-Nodeb.json"
+    arquivoLocal: "../Dados/Dados-CLS-Nodeb.json",   /* mesmo site (GitHub Pages) — mais rápido */
+    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-ASSISTENT/main/Dados/Dados-CLS-Nodeb.json",
+    urlCDN: "https://cdn.jsdelivr.net/gh/pabloh933/COP-ASSISTENT@main/Dados/Dados-CLS-Nodeb.json"
 };
 
 /* ===== UTILITÁRIOS ===== */
@@ -273,12 +275,12 @@ let filtro="all",atuais=[],ativo=-1,cards=[],mostrando=0,pronto=false,total=0,cf
 
 /* ===== FONTES DA BASE: local (mesma pasta/Pages) → GitHub raw → jsDelivr ===== */
 function fontes() {
-    return [
-        {
-            nome: "GitHub Raw",
-            url: CONFIG.urlBase
-        }
-    ];
+    const f = [];
+    /* aberto pelo site (http/https): tenta primeiro o arquivo do próprio site */
+    if (/^https?:$/.test(location.protocol)) f.push({ nome: "Site (GitHub Pages)", url: CONFIG.arquivoLocal });
+    f.push({ nome: "GitHub Raw", url: CONFIG.urlBase });
+    f.push({ nome: "jsDelivr (CDN)", url: CONFIG.urlCDN });
+    return f;
 }
 
 /* cache offline em IndexedDB */
@@ -323,7 +325,7 @@ async function carregar(){
     }catch(e){ erros.push([f.nome,f.url,e.name==="AbortError"?"tempo esgotado":e.message]); }
   }
   const c=await idb("get");
-  if(c){ iniciar(c,"cópia salva neste navegador",false); toast("⚠️ Sem conexão com a base — usando a última cópia salva"); return; }
+  if(c){ try{ iniciar(c,"cópia salva neste navegador",false); toast("⚠️ Sem conexão com a base — usando a última cópia salva"); return; }catch(_){} }
   mostrarPainel(erros);
 }
 
@@ -331,10 +333,10 @@ function mostrarPainel(erros){
   setEstado("");
   $("stat").textContent="base não carregada";
   const p=$("panel"); p.style.display="block";
-  const semConfig=!CONFIG.usuario||/^SEU_/.test(CONFIG.usuario);
-  $("p-txt").innerHTML= semConfig
-    ? `O endereço do GitHub ainda não foi configurado. Abra o <b>index.html</b> e preencha o bloco <code>CONFIG</code> (usuário e repositório), ou selecione o <b>dados.json</b> manualmente abaixo.`
-    : `Tentei as fontes abaixo e nenhuma respondeu. Confira se o repositório é <b>público</b> e se o caminho do arquivo está correto — ou selecione o <b>dados.json</b> manualmente.`;
+  /* (antes sempre aparecia "endereço não configurado", porque CONFIG.usuario não existe) */
+  $("p-txt").innerHTML= navigator.onLine===false
+    ? `Você está <b>sem conexão</b>. Conecte-se e clique em “Tentar novamente” — ou selecione o <b>dados.json</b> manualmente abaixo.`
+    : `Tentei as fontes abaixo e nenhuma respondeu. Confira a conexão, se o repositório é <b>público</b> e se o caminho do arquivo está correto — ou selecione o <b>dados.json</b> manualmente.`;
   $("p-lista").innerHTML=erros.map(([n,u,m])=>`<li><b>${esc(n)}</b> — ${esc(m)}<br>${esc(u)}</li>`).join("");
 }
 
@@ -342,14 +344,14 @@ function lerArquivo(f){
   if(!f) return;
   setEstado("Lendo arquivo…");
   f.text().then(t=>{ iniciar(JSON.parse(t),"arquivo selecionado",true); $("panel").style.display="none"; })
-   .catch(()=>{setEstado("");toast("⚠️ Arquivo inválido")});
+   .catch(()=>{setEstado("");toast("⚠️ Arquivo inválido — use o dados.json no formato do banco unificado")});
 }
 
 function iniciar(d,fonte,salvar){
   if(!d||!d.nodeb||!d.nodeb.linhas||!d.csl||!d.csl.linhas||typeof d.cf!=="object") throw new Error("formato inesperado");
   CF=d.cf; REG=d.regioes||{}; META=d.meta||{}; FONTE=fonte;
   BAIRROS=Object.keys(CF).filter(k=>!k.includes("|")).sort((a,b)=>b.length-a.length)
-    .map(k=>[k,new RegExp("(?<![A-Z0-9])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![A-Z0-9])","g")]);
+    .map(k=>[k,new RegExp("(^|[^A-Z0-9])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![A-Z0-9])","g")]);
   const T=d.tabelas||{}, tab=n=>(T[n]||[]);
   const P={mun:tab("municipios"),bai:tab("bairros"),pre:tab("predios"),gue:tab("nomes_guerra"),raz:tab("razoes_sociais"),cid:tab("cidades_nodeb")};
   P.munN=P.mun.map(norm);P.baiN=P.bai.map(norm);P.preN=P.pre.map(norm);P.gueN=P.gue.map(norm);P.razN=P.raz.map(norm);P.cidN=P.cid.map(norm);
@@ -375,7 +377,8 @@ function cfPorNome(nome,uf){ const n=norm(nome); if(!n) return ""; return (uf&&C
 function bairroNoTexto(txt){
   const s=norm(txt); let best=null,fim=-1;
   for(const [k,re] of BAIRROS){ re.lastIndex=0; let m;
-    while((m=re.exec(s))){const e=m.index+k.length; if(e>fim||(e===fim&&best&&k.length>best.length)){best=k;fim=e}}}
+    while((m=re.exec(s))){const e=m.index+m[1].length+k.length; if(e>fim||(e===fim&&best&&k.length>best.length)){best=k;fim=e}
+      re.lastIndex=e;}}
   return best;
 }
 function inferirUF(cod,end){
@@ -576,8 +579,8 @@ file.addEventListener("change",()=>lerArquivo(file.files[0]));
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
 drop.addEventListener("drop",e=>lerArquivo(e.dataTransfer.files[0]));
 $("retry").addEventListener("click",carregar);
-$("atualizar").addEventListener("click",()=>{pronto=false;q.disabled=true;$("go").disabled=true;carregar()});
-$("troca").addEventListener("click",()=>{ $("p-txt").textContent="Selecione um arquivo dados.json no formato do banco unificado."; $("p-lista").innerHTML=""; $("panel").style.display="block"; $("inicio").scrollIntoView({behavior:"smooth"}) });
+$("atualizar").addEventListener("click",e=>{e.preventDefault();pronto=false;q.disabled=true;$("go").disabled=true;carregar()});
+$("troca").addEventListener("click",e=>{e.preventDefault(); $("p-txt").textContent="Selecione um arquivo dados.json no formato do banco unificado."; $("p-lista").innerHTML=""; $("panel").style.display="block"; $("inicio").scrollIntoView({behavior:"smooth"}) });
 
 carregar();
 </script>

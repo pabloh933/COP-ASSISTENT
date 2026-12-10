@@ -32,6 +32,29 @@ body{margin:0;height:100vh;height:100dvh;display:flex;overflow:hidden;font-famil
 .creator-info{display:flex;flex-direction:column;gap:3px}
 .creator-info span{font-size:10px;color:var(--muted)}
 .creator-info strong{font-size:12px;color:#fff}
+
+/* VERSÃO */
+.versao{margin-top:12px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#1b202b;border:1px solid var(--border);border-radius:9px;padding:8px 10px;color:var(--muted);font:inherit;font-size:11px;cursor:pointer;transition:all .2s}
+.versao:hover{border-color:#e41d2d80;color:#fff}
+.versao b{color:#fff;font-weight:700}
+.versao .novo{background:var(--red);color:#fff;font-size:9px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:999px}
+.versao-mob{display:none;background:none;border:0;color:var(--muted);font:inherit;font-size:10px;cursor:pointer;padding:0}
+
+/* JANELA DE NOVIDADES */
+.overlay{display:none;position:fixed;inset:0;z-index:100;background:rgba(5,6,10,.7);align-items:center;justify-content:center;padding:16px}
+.overlay.on{display:flex}
+.janela{width:460px;max-width:100%;max-height:85vh;overflow:auto;background:var(--sidebar);border:1px solid var(--border);border-top:3px solid var(--red);border-radius:14px;padding:20px 22px;box-shadow:0 25px 60px rgba(0,0,0,.6)}
+.janela-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.janela h3{margin:0;font-size:16px}
+.fechar{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;width:32px;height:32px;border-radius:8px}
+.fechar:hover{background:var(--surface);color:#fff}
+.ver{padding:14px 0;border-bottom:1px solid var(--border)}
+.ver:last-child{border-bottom:0}
+.ver-cab{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.ver-cab b{font-size:14px}
+.ver-cab .atual{background:#e41d2d22;color:#ff6b77;border:1px solid #e41d2d55;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px}
+.ver-cab span{color:var(--muted);font-size:11px}
+.ver ul{margin:0;padding-left:18px;color:#c9ced8;font-size:12.5px;line-height:1.6}
  
 /* ÁREA PRINCIPAL */
 .main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column}
@@ -39,6 +62,11 @@ body{margin:0;height:100vh;height:100dvh;display:flex;overflow:hidden;font-famil
 .topbar-title{font-size:13px;font-weight:600;color:#dce0e8}
 .status{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
 .status-dot{width:7px;height:7px;background:#35c879;border-radius:50%;box-shadow:0 0 8px #35c87980}
+.status.off .status-dot{background:#e41d2d;box-shadow:0 0 8px #e41d2d80}
+.top-actions{display:flex;align-items:center;gap:16px}
+.newtab{color:var(--muted);font-size:11px;text-decoration:none;border:1px solid var(--border);border-radius:7px;padding:5px 9px;transition:all .2s}
+.newtab:hover{color:#fff;border-color:#e41d2d80}
+.menu button:focus-visible,.newtab:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .content{flex:1;min-height:0;background:var(--bg)}
 iframe{width:100%;height:100%;border:none;display:block}
  
@@ -49,10 +77,12 @@ iframe{width:100%;height:100%;border:none;display:block}
   .logo{padding:3px 5px 10px;margin-bottom:10px}
   .logo-icon{width:34px;height:34px}
   .menu-title,.sidebar-footer{display:none}
+  .versao-mob{display:inline}
   .menu{flex-direction:row;overflow-x:auto;padding-bottom:3px}
   .menu button{width:auto;min-width:max-content;padding:9px 11px;font-size:11px}
   .menu-icon{width:auto}
   .topbar{height:42px;min-height:42px;padding:0 12px}
+  .status-txt{display:none}
 }
 </style>
 </head>
@@ -80,21 +110,67 @@ iframe{width:100%;height:100%;border:none;display:block}
         <span>Apoio de</span><strong>Adriano Boas</strong>
       </div>
     </div>
+    <button class="versao" id="versaoBtn" type="button" title="Ver o que mudou em cada versão">
+      <span>Versão <b id="versaoNum"></b> • <span id="versaoData"></span></span>
+      <span class="novo" id="versaoNovo" hidden>NOVO</span>
+    </button>
   </div>
 </aside>
  
 <!-- CONTEÚDO PRINCIPAL -->
 <main class="main">
   <header class="topbar">
-    <div class="topbar-title" id="paginaAtual"></div>
-    <div class="status"><span class="status-dot"></span>Sistema disponível</div>
+    <div><div class="topbar-title" id="paginaAtual"></div><button class="versao-mob" id="versaoMob" type="button"></button></div>
+    <div class="top-actions">
+      <a class="newtab" id="novaAba" href="#" target="_blank" rel="noopener" title="Abrir esta ferramenta em uma aba separada">↗ Nova aba</a>
+      <div class="status" id="status"><span class="status-dot"></span><span class="status-txt" id="statusTxt">Sistema disponível</span></div>
+    </div>
   </header>
   <section class="content">
-    <iframe id="frame" title="Ferramentas COP"></iframe>
+    <iframe id="frame" title="Ferramentas COP" allow="clipboard-read; clipboard-write; geolocation"></iframe>
   </section>
 </main>
  
+<!-- JANELA DE NOVIDADES -->
+<div class="overlay" id="novidades" role="dialog" aria-modal="true" aria-labelledby="novTit">
+  <div class="janela">
+    <div class="janela-top"><h3 id="novTit">Histórico de versões</h3><button class="fechar" id="fecharNov" type="button" aria-label="Fechar">✕</button></div>
+    <div id="listaVersoes"></div>
+  </div>
+</div>
+
 <script>
+/* ============================================================
+   📌  AQUI VOCÊ REGISTRA AS VERSÕES
+   A PRIMEIRA da lista é a versão atual (aparece no rodapé).
+   Para lançar uma nova, copie um bloco, cole NO TOPO e edite.
+   ============================================================ */
+const VERSOES = [
+  {
+    versao: "2.1", data: "10/12/2026",
+    mudancas: [
+      "GRB Duol: painéis lado a lado também pelo site (após liberar no navegador)",
+      "GRB Duol: crédito \"Criado por COP: Pablo H Alves\" no cabeçalho",
+      "Histórico de versões no menu lateral"
+    ]
+  },
+  {
+    versao: "2.0", data: "10/12/2026",
+    mudancas: [
+      "Menu lembra a última ferramenta e aceita link direto (ex.: #torpedo)",
+      "Torpedo: contagem não congela mais em segundo plano e funciona no celular",
+      "Máscara: histórico corrigido para scripts PED/TEC e layout no celular",
+      "CSL + NodeB e GRB Duol: base carregada do próprio site, com reservas",
+      "Mapa de áreas: busca mais robusta e aviso quando o mapa não carrega"
+    ]
+  },
+  {
+    versao: "1.0", data: "",
+    mudancas: ["Primeira versão do COP Ferramentas"]
+  }
+];
+/* ============================================================ */
+
 /* ============================================================
    ✏️  AQUI VOCÊ ADICIONA / ALTERA / REMOVE BOTÕES
    Cada linha = um botão:
@@ -105,35 +181,98 @@ iframe{width:100%;height:100%;border:none;display:block}
    O primeiro da lista é o que abre ao carregar o site.
    ============================================================ */
 const FERRAMENTAS = [
-  { nome: "Máscara COP",  icone: "▤", pagina: "tools/mascara.html" },
-  { nome: "CLS + NodeB",  icone: "⌘", pagina: "tools/CLS-NodeB.html" },
-  { nome: "GRB Duol",     icone: "◈", pagina: "tools/GRB Duol.html" },
-  { nome: "Mapas de área", icone: "⚙", pagina: "tools/Mapa de Areas.html" },
-  { nome: "Torpedo", icone: "⚙", pagina: "tools/Torpedo.html" },
-  { nome: "Apoio FAC", icone: "⚙", pagina: "tools/Apoio-FAC.html" },
+  { nome: "Máscara COP",   icone: "▤", pagina: "tools/mascara.html" },
+  { nome: "CSL + NodeB",   icone: "⌘", pagina: "tools/CLS-NodeB.html" },
+  { nome: "GRB Duol",      icone: "◈", pagina: "tools/GRB Duol.html" },
+  { nome: "Mapa de áreas", icone: "◎", pagina: "tools/Mapa de Areas.html" },
+  { nome: "Torpedo",       icone: "✉", pagina: "tools/Torpedo.html" },
+  { nome: "Apoio FCA",     icone: "✎", pagina: "tools/Apoio-FAC.html" },
 ];
 /* ============================================================ */
  
 const menu = document.getElementById("menu");
- 
+const frame = document.getElementById("frame");
+const CHAVE_ULTIMA = "cop:ultimaFerramenta";
+
+/* identificador curto usado no endereço (ex.: .../#torpedo) */
+const slug = f => f.pagina.replace(/^.*\//, "").replace(/\.html$/i, "")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 function abrir(ferramenta, botao) {
-  document.getElementById("frame").src = encodeURI(ferramenta.pagina);
+  const url = encodeURI(ferramenta.pagina);
+  /* evita recarregar (e perder o que foi digitado) ao clicar de novo na mesma ferramenta */
+  if (frame.getAttribute("src") !== url) frame.src = url;
   document.getElementById("paginaAtual").textContent = ferramenta.nome;
-  menu.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+  document.getElementById("novaAba").href = url;
+  document.title = ferramenta.nome + " • COP Ferramentas";
+  menu.querySelectorAll("button").forEach(b => { b.classList.remove("active"); b.removeAttribute("aria-current"); });
   botao.classList.add("active");
+  botao.setAttribute("aria-current", "page");
+  botao.scrollIntoView({ block: "nearest", inline: "nearest" });
+  try { localStorage.setItem(CHAVE_ULTIMA, slug(ferramenta)); } catch (_) {}
+  if (location.hash !== "#" + slug(ferramenta)) history.replaceState(null, "", "#" + slug(ferramenta));
 }
- 
-FERRAMENTAS.forEach(f => {
+
+const botoes = FERRAMENTAS.map(f => {
   const b = document.createElement("button");
+  b.type = "button";
   const icone = document.createElement("span");
   icone.className = "menu-icon";
+  icone.setAttribute("aria-hidden", "true");
   icone.textContent = f.icone;
   b.append(icone, f.nome);
   b.onclick = () => abrir(f, b);
   menu.appendChild(b);
+  return b;
 });
- 
-if (menu.firstChild) menu.firstChild.click();
+
+/* abre a ferramenta do link (#torpedo), senão a última usada, senão a primeira da lista */
+function inicial() {
+  let alvo = decodeURIComponent(location.hash.slice(1));
+  if (!alvo) { try { alvo = localStorage.getItem(CHAVE_ULTIMA) || ""; } catch (_) {} }
+  const i = Math.max(0, FERRAMENTAS.findIndex(f => slug(f) === alvo));
+  if (botoes[i]) abrir(FERRAMENTAS[i], botoes[i]);
+}
+window.addEventListener("hashchange", inicial);
+inicial();
+
+/* versão atual no rodapé + janela de novidades */
+const CHAVE_VERSAO = "cop:versaoVista";
+const atual = VERSOES[0];
+const escH = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+document.getElementById("versaoNum").textContent = "v" + atual.versao;
+document.getElementById("versaoData").textContent = atual.data;
+document.getElementById("versaoMob").textContent = "v" + atual.versao;
+let vista = ""; try { vista = localStorage.getItem(CHAVE_VERSAO) || ""; } catch (_) {}
+document.getElementById("versaoNovo").hidden = vista === atual.versao;
+
+function abrirNovidades() {
+  document.getElementById("listaVersoes").innerHTML = VERSOES.map((v, i) => `
+    <div class="ver">
+      <div class="ver-cab"><b>v${escH(v.versao)}</b>${i === 0 ? '<span class="atual">ATUAL</span>' : ""}<span>${escH(v.data)}</span></div>
+      <ul>${v.mudancas.map(m => `<li>${escH(m)}</li>`).join("")}</ul>
+    </div>`).join("");
+  document.getElementById("novidades").classList.add("on");
+  document.getElementById("versaoNovo").hidden = true;
+  try { localStorage.setItem(CHAVE_VERSAO, atual.versao); } catch (_) {}
+  document.getElementById("fecharNov").focus();
+}
+const fecharNovidades = () => document.getElementById("novidades").classList.remove("on");
+document.getElementById("versaoBtn").onclick = abrirNovidades;
+document.getElementById("versaoMob").onclick = abrirNovidades;
+document.getElementById("fecharNov").onclick = fecharNovidades;
+document.getElementById("novidades").addEventListener("click", e => { if (e.target.id === "novidades") fecharNovidades(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") fecharNovidades(); });
+
+/* indicador de conexão real (antes era fixo em "Sistema disponível") */
+function atualizarStatus() {
+  const on = navigator.onLine !== false;
+  document.getElementById("status").classList.toggle("off", !on);
+  document.getElementById("statusTxt").textContent = on ? "Sistema disponível" : "Sem conexão";
+}
+window.addEventListener("online", atualizarStatus);
+window.addEventListener("offline", atualizarStatus);
+atualizarStatus();
 </script>
  
 </body>
