@@ -39,12 +39,26 @@ header>*{position:relative}
 @keyframes gira{to{transform:rotate(360deg)}}
 .modo{margin-left:.6rem;font-size:.75rem;color:#fdba74;background:none;border:1px solid rgba(253,186,116,.5);border-radius:999px;padding:.25rem .7rem;cursor:pointer}
 .modo:hover{background:rgba(249,115,38,.2)}
-.ajuda{max-width:34rem;text-align:left;background:#fff;border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:.9rem;padding:1.1rem 1.2rem;color:var(--txt);box-shadow:0 10px 30px -12px rgba(10,37,69,.3)}
+.ph{overflow:auto}
+.ph>.ajuda{margin:auto}
+.ajuda{width:100%;max-width:34rem;text-align:left;background:#fff;border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:.9rem;padding:1.1rem 1.2rem;color:var(--txt);box-shadow:0 10px 30px -12px rgba(10,37,69,.3)}
 .ajuda h3{font-size:1rem;color:var(--primary);margin-bottom:.5rem}
 .ajuda ol{margin:.4rem 0 .8rem 1.2rem;font-size:.86rem;line-height:1.55}
 .ajuda .acts{display:flex;gap:.5rem;flex-wrap:wrap}
 .ajuda .btn:not(.pri){background:#f1f5f9;border-color:var(--line);color:var(--ink)}
 .ajuda small{display:block;margin-top:.7rem;color:var(--mut);font-size:.76rem}
+.opc{display:flex;gap:.7rem;align-items:flex-start;padding:.7rem 0;border-top:1px solid var(--line)}
+.opc:first-of-type{border-top:0}
+.opc .n{flex:none;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--accent-soft);color:var(--accent-d);font-weight:800;font-size:.8rem;display:grid;place-items:center}
+.opc p{font-size:.84rem;margin:.15rem 0 .5rem}
+.opc b.t{color:var(--ink);font-size:.9rem}
+.rec{font-size:.68rem;font-weight:700;color:#15803d;background:#dcfce7;border-radius:999px;padding:.05rem .5rem;margin-left:.3rem;vertical-align:1px}
+.ajuda details{margin-top:.2rem}
+.ajuda summary{cursor:pointer;font-weight:700;color:var(--ink);font-size:.9rem}
+.cod{display:flex;gap:.4rem;align-items:center;margin:.25rem 0}
+.cod code{flex:1;min-width:0;background:#f1f5f9;border:1px solid var(--line);border-radius:.45rem;padding:.3rem .5rem;font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cod button{flex:none;height:1.9rem;padding:0 .6rem;font-size:.75rem}
+.seguro{display:inline-block;margin-left:.6rem;font-size:.75rem;color:#bbf7d0;border:1px solid rgba(34,197,94,.5);background:rgba(34,197,94,.15);border-radius:999px;padding:.25rem .7rem}
 
 .toolbar{ position:relative; z-index:1001; display:grid; gap:.6rem; grid-template-columns: minmax(150px,1fr) auto minmax(150px,1fr) auto auto auto auto; align-items:end; padding:.6rem; border-radius:1rem; background:var(--glass); border:1px solid var(--glass-line); backdrop-filter:blur(8px);}
 .campo{position:relative;flex:1;min-width:14rem}
@@ -263,10 +277,55 @@ const CHAVE_HISTORICO = "historicoCOP";
    então pelo site os painéis ficavam em branco. Nesse caso a consulta abre em nova aba;
    abrindo o arquivo salvo no computador (file://) os painéis lado a lado continuam funcionando. */
 const BLOQUEIO_HTTP = location.protocol === "https:" && /^http:/i.test(URL_GRBS);
+const URL_GRBS_HTTPS = URL_GRBS.replace(/^http:/i, "https:");
+let GRBS_HTTPS = false;            /* true se o GRBS responder em https: aí não precisa liberar nada */
+const urlConsulta = nome => (GRBS_HTTPS ? URL_GRBS_HTTPS : URL_GRBS) + encodeURIComponent(nome);
 /* "modo painel": a pessoa liberou "Conteúdo não seguro" para este site no navegador (uma vez só) */
 const CHAVE_MODO = "grb:painelNoSite";
 let modoPainel = (() => { try { return localStorage.getItem(CHAVE_MODO) === "1"; } catch (_) { return false; } })();
-const podeEmbutir = () => !BLOQUEIO_HTTP || modoPainel;
+const podeEmbutir = () => !BLOQUEIO_HTTP || GRBS_HTTPS || modoPainel;
+
+/* Testa se o GRBS também atende em https (só funciona dentro da rede da empresa).
+   "no-cors": não lê nada da página, só confirma que o servidor respondeu com certificado válido. */
+async function testarHttps() {
+  if (!BLOQUEIO_HTTP) return;
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000);
+  try {
+    await fetch(new URL(URL_GRBS_HTTPS).origin + "/", { mode: "no-cors", cache: "no-store", signal: ctl.signal });
+    GRBS_HTTPS = true;
+  } catch (_) { GRBS_HTTPS = false; }
+  finally { clearTimeout(tm); }
+  atualizarBotaoModo();
+  if (aberto.a || aberto.b) { painel("A", aberto.a); painel("B", aberto.b); renderTitulos(); }
+}
+
+/* Baixa esta mesma ferramenta para abrir pelo computador (file://), onde os painéis funcionam sem liberar nada */
+async function baixarFerramenta() {
+  try {
+    const r = await fetch(location.pathname, { cache: "no-cache" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const url = URL.createObjectURL(new Blob([await r.text()], { type: "text/html" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "COP Smart Analyzer.html";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("⬇ Baixado! Abra o arquivo “COP Smart Analyzer.html” da pasta Downloads.");
+  } catch (_) { toast("Não consegui baixar agora. Tente de novo em instantes.", true); }
+}
+
+/* Janelas lado a lado (não depende de nenhuma liberação: cada consulta abre como página normal) */
+function abrirJanelas(nomes) {
+  const W = screen.availWidth || 1280, H = screen.availHeight || 800, meia = Math.floor(W / 2);
+  const L0 = screen.availLeft || 0, T0 = screen.availTop || 0;
+  let bloqueou = false;
+  nomes.forEach(([lado, nome]) => {
+    if (!nome) return;
+    const esq = lado === "A" ? L0 : L0 + meia;
+    const w = window.open(urlConsulta(nome), "grb" + lado, `left=${esq},top=${T0},width=${meia},height=${H}`);
+    if (!w) bloqueou = true; else { try { w.focus(); } catch (_) {} }
+  });
+  if (bloqueou) toast("O navegador bloqueou uma janela. Clique no ícone de pop-up na barra de endereço → “Sempre permitir” — ou use os botões de cada painel.", true);
+}
 const LIMITE_HISTORICO = 30;
 
 const $ = id => document.getElementById(id);
@@ -448,30 +507,41 @@ function painel(lado, nome) {
   if (!podeEmbutir()) {
     frame.src = "about:blank";
     ph.style.display = "grid";
-    ph.innerHTML = nome
-      ? `<div class="ajuda">
-           <h3>Ver a consulta aqui dentro</h3>
-           <p style="font-size:.86rem">O GRBS usa <b>http</b> e o site está em <b>https</b>, então o navegador bloqueia. Libere só para este site, uma única vez:</p>
-           <ol>
-             <li>Clique no ícone à esquerda do endereço (cadeado / “Ver informações do site”).</li>
-             <li>Abra <b>Configurações do site</b> (Chrome) ou <b>Permissões deste site</b> (Edge).</li>
-             <li>Em <b>Conteúdo não seguro</b>, escolha <b>Permitir</b>.</li>
-             <li>Volte aqui e clique em <b>Já liberei</b>.</li>
-           </ol>
-           <div class="acts">
-             <button class="btn pri" type="button" data-liberei>Já liberei — mostrar aqui</button>
-             <a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(URL_GRBS + encodeURIComponent(nome))}" target="_blank" rel="noopener">Abrir ${esc(nome)} em nova aba ↗</a>
-           </div>
-           <small>Se a opção não aparecer, o navegador da empresa pode estar travado pela TI — use a nova aba ou o arquivo salvo no computador.</small>
-         </div>`
-      : PH_PADRAO[lado];
+    if (!nome) { ph.innerHTML = PH_PADRAO[lado]; return; }
+    const link = `<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(urlConsulta(nome))}" target="grb${lado}" rel="noopener">Abrir ${esc(nome)} ↗</a>`;
+    if (lado === "B") {
+      ph.innerHTML = `<div class="ajuda"><h3>Consulta de ${esc(nome)}</h3><p style="font-size:.86rem;margin-bottom:.8rem">Veja as opções no painel ao lado, ou abra só esta:</p>${link}</div>`;
+      return;
+    }
+    ph.innerHTML = `<div class="ajuda">
+        <h3>Como abrir a consulta</h3>
+        <p style="font-size:.84rem;margin-bottom:.4rem">O GRBS é um sistema interno que usa <b>http</b>. Por proteção, o navegador não mostra páginas http dentro de sites https como este. Escolha uma opção:</p>
+        <div class="opc"><span class="n">1</span><div><b class="t">Janelas lado a lado</b><span class="rec">nada para configurar</span>
+          <p>Abre A na metade esquerda e B na metade direita da tela.</p>
+          <button class="btn pri" type="button" data-janelas>Abrir em janelas lado a lado</button></div></div>
+        <div class="opc"><span class="n">2</span><div><b class="t">Usar no computador</b><span class="rec">igual ao arquivo de antes</span>
+          <p>Baixe a ferramenta e abra o arquivo: painéis lado a lado aqui dentro, e a base continua atualizando pelo GitHub.</p>
+          <button class="btn" type="button" data-baixar>⬇ Baixar COP Smart Analyzer</button></div></div>
+        <div class="opc"><span class="n">3</span><div style="min-width:0;flex:1"><details><summary>Mostrar aqui dentro (liberar no navegador)</summary>
+          <p style="margin-top:.5rem">Não instala nada e não é vírus: só autoriza <b>este site</b> a exibir o GRBS. Vale apenas para <b>pabloh933.github.io</b>.</p>
+          <p>1. Copie o endereço do seu navegador e cole numa nova aba:</p>
+          <div class="cod"><code>chrome://settings/content/insecureContent</code><button class="btn" type="button" data-copiar="chrome://settings/content/insecureContent">Copiar (Chrome)</button></div>
+          <div class="cod"><code>edge://settings/content/insecureContent</code><button class="btn" type="button" data-copiar="edge://settings/content/insecureContent">Copiar (Edge)</button></div>
+          <p>2. Em <b>“Permitido”</b> (ou “Permitir”), clique em <b>Adicionar</b> e cole este site:</p>
+          <div class="cod"><code>https://pabloh933.github.io</code><button class="btn" type="button" data-copiar="https://pabloh933.github.io">Copiar site</button></div>
+          <p>3. Recarregue esta página (F5) e clique abaixo.</p>
+          <button class="btn pri" type="button" data-liberei>Já liberei — mostrar aqui</button>
+          <small>Se a opção estiver travada, a TI pode liberar para toda a equipe pela política <b>InsecureContentAllowedForUrls</b> com o endereço acima.</small>
+        </details></div></div>
+        <small>Dica: “${esc(nome)}” também abre direto em ${link.replace('class="btn"', 'class="mini" style="color:var(--accent-d)"')}</small>
+      </div>`;
     return;
   }
   $("ph" + lado).style.display = nome ? "none" : "grid";
   $("ld" + lado).classList.toggle("on", !!nome);
   clearTimeout(tmLoad[lado]);
   if (nome) tmLoad[lado] = setTimeout(() => $("ld" + lado).classList.remove("on"), 5000);   // some o aviso mesmo se a página demorar a "terminar"
-  frame.src = nome ? URL_GRBS + encodeURIComponent(nome) : "about:blank";
+  frame.src = nome ? urlConsulta(nome) : "about:blank";
 }
 function definirModo(ligado) {
   modoPainel = ligado;
@@ -482,16 +552,27 @@ function definirModo(ligado) {
 function atualizarBotaoModo() {
   const b = $("modo");
   b.hidden = !BLOQUEIO_HTTP;
+  if (GRBS_HTTPS) {
+    b.className = "seguro"; b.disabled = true;
+    b.textContent = "🔒 GRBS em https — painéis liberados";
+    b.title = "O GRBS respondeu em https, então não é preciso liberar nada no navegador";
+    return;
+  }
+  b.className = "modo"; b.disabled = false;
   b.textContent = modoPainel ? "Painéis aqui: ligado" : "Painéis aqui: desligado";
   b.title = modoPainel
-    ? "Clique para voltar a abrir as consultas em nova aba (use se os painéis ficarem em branco)"
-    : "Clique se já liberou “Conteúdo não seguro” para este site no navegador";
+    ? "Clique para voltar a abrir as consultas fora da página (use se os painéis ficarem em branco)"
+    : "Clique se já liberou este site no navegador";
 }
 $("modo").onclick = () => {
   definirModo(!modoPainel);
   toast(modoPainel ? "Painéis ligados. Se ficarem em branco, a liberação no navegador ainda não está ativa (recarregue a página)." : "Consultas voltam a abrir em nova aba.", true);
 };
 document.querySelector(".frames").addEventListener("click", e => {
+  const cp = e.target.closest("[data-copiar]");
+  if (cp) { copiar(cp.dataset.copiar, "✅ Copiado: " + cp.dataset.copiar); return; }
+  if (e.target.closest("[data-baixar]")) { baixarFerramenta(); return; }
+  if (e.target.closest("[data-janelas]")) { abrirJanelas([["A", aberto.a], ["B", aberto.b]]); return; }
   if (e.target.closest("[data-liberei]")) { definirModo(true); toast("Painéis ligados. Se ficarem em branco, recarregue a página depois de liberar.", true); }
 });
 atualizarBotaoModo();
@@ -507,7 +588,7 @@ function renderTitulos() {
       `<span class="acoes">
         <button class="ia" type="button" data-copy="${esc(nome)}" title="Copiar nome do equipamento">Copiar nome</button>
         ${porta ? `<button class="ia" type="button" data-copy="${esc(porta)}" title="Copiar porta">Copiar porta</button>` : ""}
-        <a class="ia" href="${esc(URL_GRBS + encodeURIComponent(nome))}" target="_blank" rel="noopener" title="Abrir em nova aba">↗</a></span>`;
+        <a class="ia" href="${esc(urlConsulta(nome))}" target="_blank" rel="noopener" title="Abrir em nova aba">↗</a></span>`;
   };
   $("tituloA").innerHTML = mk("A", aberto.a, aberto.portaA, aberto.obs);
   $("tituloB").innerHTML = mk("B", aberto.b, aberto.portaB, "");
@@ -519,11 +600,7 @@ document.querySelector(".frames").addEventListener("click", e => {
 function abrir(op = {}) {
   const a = norm(eq1.value), b = norm(eq2.value);
   if (!a && !b) { toast("Informe pelo menos um equipamento.", true); eq1.focus(); return; }
-  if (op.abas && !podeEmbutir()) {                       // clique em "Abrir Ambos": abre as consultas em abas
-    let bloqueou = false;
-    for (const n of [a, b]) if (n && !window.open(URL_GRBS + encodeURIComponent(n), "_blank")) bloqueou = true;
-    if (bloqueou) toast("O navegador bloqueou uma das abas — use os botões nos painéis (ou permita pop-ups).", true);
-  }
+  if (op.abas && !podeEmbutir()) abrirJanelas([["A", a], ["B", b]]);   // "Abrir Ambos": janelas lado a lado
   analisar();
   const sel = a && b ? estado.sel : null;
   aberto = { a, b, portaA: sel ? sel.porta : "", portaB: sel ? sel.portaPeer : "", obs: sel ? sel.obs : "" };
@@ -712,6 +789,7 @@ function aplicarHash() {
 }
 renderTitulos();
 carregar().then(aplicarHash);
+testarHttps();
 </script>
 </body>
 </html>
