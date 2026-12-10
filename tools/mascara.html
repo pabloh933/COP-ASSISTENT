@@ -18,6 +18,8 @@
 --outline:#2a2f3a;
 }
 
+*{box-sizing:border-box}
+
 body{
 margin:0;
 padding:24px;
@@ -66,10 +68,25 @@ color:var(--text);
 border:1px solid #273043;
 border-radius:10px;
 padding:10px;
+font:inherit;
+font-size:15px;
+max-width:100%;
 }
 
+input,select{
+width:100%;
+margin-top:12px;
+}
+
+input:focus,select:focus,textarea:focus,button:focus-visible{
+outline:2px solid var(--accent);
+outline-offset:1px;
+}
+
+.maskbox select{margin-top:0;flex:1;min-width:0}
+
 textarea{
-width:97%;
+width:100%;
 min-height:15px;
 max-height:120px;
 resize:vertical;
@@ -79,8 +96,12 @@ text-transform:uppercase;
 
 .copy{
 background:var(--accent);
+border-color:var(--accent);
 cursor:pointer;
+font-weight:700;
 }
+
+.copy:hover{filter:brightness(1.1)}
 
 .clear{
 background:#374151;
@@ -93,23 +114,35 @@ font-size:13px;
 color:var(--muted);
 }
 
-.itemHist{
-cursor:pointer;
-margin-bottom:5px;
-}
-
-
 .small{
 font-size:13px;
 color:var(--muted);
 }
 
 .itemHist{
+display:block;
+width:100%;
+text-align:left;
+background:transparent;
+border:0;
+color:inherit;
+font-size:13px;
 cursor:pointer;
 margin-bottom:1px;
-padding:3px;
+padding:4px 6px;
 border-radius:6px;
 transition:0.1s;
+white-space:pre-wrap;
+word-break:break-word;
+}
+
+h2{margin-top:0}
+
+@media(max-width:560px){
+body{padding:12px}
+.card{padding:14px}
+.mask{font-size:15px;width:100%}
+.maskbox button{flex:1}
 }
 
 .itemHist:hover{
@@ -127,7 +160,7 @@ color:#fff;
 
 <h2>Máscara automática</h2>
 
-<input id="nomeInput" placeholder="Digite o nome">
+<input id="nomeInput" placeholder="Digite o nome" autocomplete="off" aria-label="Seu nome">
 
 <div class="maskbox">
 
@@ -141,44 +174,39 @@ color:#fff;
 
 </div>
 
-<select id="updateSelect"></select>
+<select id="updateSelect" aria-label="Atualização padrão"></select>
 
 <h3>Texto personalizado</h3>
 
-<textarea id="customText" placeholder="Digite aqui..."></textarea>
+<textarea id="customText" placeholder="Digite aqui..." aria-label="Texto personalizado"></textarea>
 
-<span id="copied" class="small"></span>
+<span id="copied" class="small" role="status"></span>
 
 <div class="history" id="historyBox"></div>
 
 </div>
 
 
-<h3>Scripts rápidos</h3>
-
-
 <div class="card">
 
-<h2>Cabeçários rápidos</h2>
+<h2>Cabeçalhos e scripts rápidos</h2>
 
 <div class="maskbox">
 
-<select id="cabecarioSelect" style="min-width:320px"></select>
+<select id="cabecarioSelect" aria-label="Cabeçalho"></select>
 
 <button id="copyCabecario" class="copy">Copiar</button>
 
-  <button class="copy ped" onclick="copiarScriptPED()">
-    PED
+  <button class="copy ped" onclick="copiarScriptPED()" title="Copia o script completo de PED">
+    Script PED
   </button>
 
-  <button class="copy tec" onclick="copiarScriptTEC()">
-    TEC
+  <button class="copy tec" onclick="copiarScriptTEC()" title="Copia o script completo de TEC">
+    Script TEC
   </button>
 </div>
 
-</div>
-
-<span id="copiedCab" class="small"></span>
+<span id="copiedCab" class="small" role="status"></span>
 
 </div>
 
@@ -208,259 +236,192 @@ const defaultCab=[
 
 ];
 
-/* ===== STORAGE ===== */
+/* ===== STORAGE (protegido: pode falhar em modo privado) ===== */
 
-const nomeInput=document.getElementById("nomeInput");
-const customText=document.getElementById("customText");
+const store={
+get:(k,d)=>{try{return localStorage.getItem(k)??d}catch(_){return d}},
+set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}},
+del:k=>{try{localStorage.removeItem(k)}catch(_){}}
+};
 
-nomeInput.value=localStorage.getItem("nomeCOP")||"";
-customText.value=localStorage.getItem("textoCOP")||"";
+const $=id=>document.getElementById(id);
+const nomeInput=$("nomeInput");
+const customText=$("customText");
 
-nomeInput.oninput=()=>localStorage.setItem("nomeCOP",nomeInput.value);
-customText.oninput=()=>localStorage.setItem("textoCOP",customText.value);
+nomeInput.value=store.get("nomeCOP","");
+customText.value=store.get("textoCOP","");
+
+nomeInput.oninput=()=>{store.set("nomeCOP",nomeInput.value);renderMask()};
+customText.oninput=()=>store.set("textoCOP",customText.value);
 
 /* ===== LOAD SELECTS ===== */
 
-const updateSelect=document.getElementById("updateSelect");
-const cabSel=document.getElementById("cabecarioSelect");
+const updateSelect=$("updateSelect");
+const cabSel=$("cabecarioSelect");
 
-updateSelect.innerHTML="<option>— selecione —</option>";
-defaultMsgs.forEach(m=>{
-let o=new Option(m,m);
-updateSelect.add(o);
-});
-
-cabSel.innerHTML="<option>— selecione —</option>";
-defaultCab.forEach(c=>{
-let o=new Option(c,c);
-cabSel.add(o);
-});
+function preencher(sel,lista){
+sel.innerHTML="";
+sel.add(new Option("— selecione —",""));
+lista.forEach(m=>sel.add(new Option(m,m)));
+}
+preencher(updateSelect,defaultMsgs);
+preencher(cabSel,defaultCab);
 
 /* ===== MASK ===== */
 
-const mask=document.getElementById("mask");
+const mask=$("mask");
+const nomeAtual=()=>(nomeInput.value.trim()||"NOME").toUpperCase();
+
+function getDataHora(){
+const d=new Date();
+const p=n=>String(n).padStart(2,"0");
+return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 function renderMask(){
-
-let d=new Date();
-
-let dia=String(d.getDate()).padStart(2,"0");
-let mes=String(d.getMonth()+1).padStart(2,"0");
-
-let hora=String(d.getHours()).padStart(2,"0");
-let min=String(d.getMinutes()).padStart(2,"0");
-
-let nome=(nomeInput.value||"NOME").toUpperCase();
-
-mask.textContent=`@@ ${dia}/${mes} ${hora}:${min} ${nome}:`;
-
+mask.textContent=`@@ ${getDataHora()} ${nomeAtual()}:`;
 }
 
 setInterval(renderMask,1000);
 renderMask();
 
-/* ===== COPY ===== */
+/* ===== COPY (com alternativa para navegadores que bloqueiam a área de transferência) ===== */
 
-document.getElementById("copyBtn").onclick=copiar;
-
-function copiar(){
-
-let base=mask.textContent;
-
-let upd=updateSelect.selectedIndex>0?" "+updateSelect.value:"";
-
-let extra=customText.value;
-
-let final=(base+upd+" "+extra).toUpperCase();
-
-navigator.clipboard.writeText(final);
-
-const c=document.getElementById("copied");
-c.textContent="Copiado!";
-c.style.color="#22c55e";
-
-setTimeout(()=>{
-c.textContent="";
-c.style.color="";
-},1500);
-
-salvarHistorico(final);
-
-setTimeout(()=>copied.textContent="",1500);
-
+async function copiarTexto(t){
+if(navigator.clipboard&&window.isSecureContext){
+try{await navigator.clipboard.writeText(t);return true}catch(_){}
+}
+const a=document.createElement("textarea");
+a.value=t;a.setAttribute("readonly","");
+a.style.cssText="position:fixed;top:0;left:0;opacity:0";
+document.body.appendChild(a);a.select();
+let ok=false;try{ok=document.execCommand("copy")}catch(_){}
+a.remove();return ok;
 }
 
-/* ===== ENTER COPIA ===== */
-
-document.addEventListener("keydown",(e)=>{
-if(e.key==="Enter" && document.activeElement.tagName!=="TEXTAREA"){
-copiar();
+const timers={};
+function aviso(id,msg,ok=true){
+const c=$(id);
+c.textContent=ok?msg:"Não foi possível copiar — selecione e copie manualmente.";
+c.style.color=ok?"#22c55e":"#f87171";
+clearTimeout(timers[id]);
+timers[id]=setTimeout(()=>{c.textContent="";c.style.color=""},ok?1500:4000);
 }
+
+async function copiarEGuardar(texto,msg,id="copied"){
+const ok=await copiarTexto(texto);
+aviso(id,msg,ok);
+if(ok)salvarHistorico(texto);
+}
+
+function textoMascara(){
+renderMask();
+const upd=updateSelect.value?" "+updateSelect.value:"";
+const extra=customText.value.trim();
+return (mask.textContent+upd+(extra?" "+extra:"")).toUpperCase();
+}
+
+$("copyBtn").onclick=()=>copiarEGuardar(textoMascara(),"Copiado!");
+
+/* ===== ENTER COPIA (fora de textarea, botões e listas) ===== */
+
+document.addEventListener("keydown",e=>{
+if(e.key!=="Enter")return;
+const tag=document.activeElement&&document.activeElement.tagName;
+if(tag==="TEXTAREA"||tag==="BUTTON"||tag==="SELECT")return;
+e.preventDefault();
+$("copyBtn").click();
 });
 
-/* =====  COPIA ALTOMATICA DE CABECARIO===== */
+/* ===== CÓPIA AUTOMÁTICA DE CABEÇALHO ===== */
 
-cabSel.addEventListener("change", ()=>{
+/* "Copiar tudo" troca NOME pelo seu nome, como antes; a cópia avulsa mantém o texto original */
+function cabecalho(trocarNome){
+if(!cabSel.value)return"";
+return trocarNome?cabSel.value.replace("NOME",nomeAtual()):cabSel.value;
+}
 
-if(cabSel.selectedIndex===0) return;
-
-navigator.clipboard.writeText(cabSel.value);
-
-document.getElementById("copiedCab").textContent="Copiado";
-
-setTimeout(()=>copiedCab.textContent="",1500);
-
+cabSel.addEventListener("change",async()=>{
+if(!cabSel.value)return;
+aviso("copiedCab","Copiado",await copiarTexto(cabecalho()));
 });
+
+$("copyCabecario").onclick=async()=>{
+if(!cabSel.value){aviso("copiedCab","Selecione um cabeçalho.");$("copiedCab").style.color="#fbbf24";cabSel.focus();return}
+aviso("copiedCab","Copiado",await copiarTexto(cabecalho()));
+};
 
 /* ===== LIMPAR ===== */
 
-document.getElementById("clearBtn").onclick=()=>{
-
+$("clearBtn").onclick=()=>{
 nomeInput.value="";
 customText.value="";
 updateSelect.selectedIndex=0;
-
-localStorage.removeItem("nomeCOP");
-localStorage.removeItem("textoCOP");
-
+cabSel.selectedIndex=0;
+store.del("nomeCOP");
+store.del("textoCOP");
+renderMask();
+nomeInput.focus();
 };
 
 /* ===== HISTÓRICO ===== */
 
+function lerHist(){
+try{const h=JSON.parse(store.get("histCOP","[]"));return Array.isArray(h)?h:[]}catch(_){return[]}
+}
+
 function salvarHistorico(txt){
-
-let hist=JSON.parse(localStorage.getItem("histCOP")||"[]");
-
-let agora=new Date();
-let hora=agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-
-hist.unshift({texto:txt,hora:hora});
-
-hist=hist.slice(0,5);
-
-localStorage.setItem("histCOP",JSON.stringify(hist));
-
+const hora=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+const hist=lerHist().filter(h=>h.texto!==txt);
+hist.unshift({texto:txt,hora});
+store.set("histCOP",JSON.stringify(hist.slice(0,5)));
 renderHist();
-
 }
 
+/* monta com elementos (antes, textos com aspas ou quebra de linha quebravam o clique) */
 function renderHist(){
-
-let box=document.getElementById("historyBox");
-
-let hist=JSON.parse(localStorage.getItem("histCOP")||"[]");
-
-box.innerHTML="<b>Últimos:</b><br>";
-
+const box=$("historyBox");
+const hist=lerHist();
+box.innerHTML="";
+if(!hist.length)return;
+const t=document.createElement("b");t.textContent="Últimos (clique para copiar de novo):";
+box.appendChild(t);
 hist.forEach(h=>{
-box.innerHTML+=`
-<div class="itemHist" onclick="copiarHist('${h.texto}')">
-[${h.hora}] ${h.texto}
-</div>`;
+const it=document.createElement("button");
+it.type="button";it.className="itemHist";
+it.textContent=`[${h.hora}] ${h.texto}`;
+it.onclick=async()=>aviso("copied","Copiado do histórico!",await copiarTexto(h.texto));
+box.appendChild(it);
 });
-
-}
-
-function copiarHist(t){
-navigator.clipboard.writeText(t);
-document.getElementById("copied").textContent="Copiado do histórico!";
-setTimeout(()=>copied.textContent="",1500);
 }
 
 renderHist();
 
-/* ===== CABEÇÁRIO ===== */
+/* ===== COPIAR TUDO ===== */
 
-document.getElementById("copyCabecario").onclick=()=>{
-
-if(cabSel.selectedIndex===0) return alert("Selecione");
-
-navigator.clipboard.writeText(cabSel.value);
-
-document.getElementById("copiedCab").textContent="Copiado";
-
-setTimeout(()=>copiedCab.textContent="",1500);
-
+$("copyAllBtn").onclick=()=>{
+const cab=cabecalho(true);
+copiarEGuardar((cab?cab+"\n\n":"")+textoMascara(),"Copiado tudo!");
 };
 
-document.getElementById("copyAllBtn").onclick = copiarTudo;
+/* ===== SCRIPTS PRONTOS ===== */
 
-function copiarTudo(){
-
-let nome=(nomeInput.value||"NOME").toUpperCase();
-
-let cab=cabSel.selectedIndex>0 ? cabSel.value.replace("NOME",nome) : "";
-
-let base=mask.textContent;
-
-let upd=updateSelect.selectedIndex>0 ? " "+updateSelect.value : "";
-
-let extra=customText.value;
-
-let final="";
-
-if(cab){
-final+=cab+"\n\n";
-}
-
-final+=(base+upd+" "+extra).toUpperCase();
-
-navigator.clipboard.writeText(final);
-
-document.getElementById("copied").textContent="Copiado tudo!";
-
-salvarHistorico(final);
-
-setTimeout(()=>copied.textContent="",1500);
-
-}
-function getDataHora() {
-  const d = new Date();
-  const dia = String(d.getDate()).padStart(2, "0");
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const hora = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${dia}/${mes} ${hora}:${min}`;
-}
-
-function copiarScriptPED() {
-  const nome = (nomeInput.value || "NOME").toUpperCase();
-  const dataHora = getDataHora();
-
-  const texto = `
-#PED: INDISPONIBILIDADE TECNICA#
+function copiarScriptPED(){
+const texto=`#PED: INDISPONIBILIDADE TECNICA#
 
 ### --- ###
 
-@@ ${dataHora} ${nome}: PENDENTE DISPONIBILIDADE TÉCNICA, AGUARDANDO PRÓXIMA ATUALIZAÇÃO.
-`.trim().toUpperCase();
-
-  navigator.clipboard.writeText(texto);
-  document.getElementById("copied").textContent = "Script PED copiado!";
-  setTimeout(() => copied.textContent = "", 1500);
-
-  salvarHistorico(texto);
+@@ ${getDataHora()} ${nomeAtual()}: PENDENTE DISPONIBILIDADE TÉCNICA, AGUARDANDO PRÓXIMA ATUALIZAÇÃO.`.toUpperCase();
+copiarEGuardar(texto,"Script PED copiado!","copiedCab");
 }
 
-function copiarScriptTEC() {
-  const nome = (nomeInput.value || "NOME").toUpperCase();
-  const dataHora = getDataHora();
-
-  const texto = `
-#TEC: nome#
+function copiarScriptTEC(){
+const texto=`#TEC: NOME#
 
 ### --- ###
 
-@@ ${dataHora} ${nome}: EQUIPE DE FIBRA ACIONADA, EM DESLOCAMENTO PARA ATIVIDADE.
-
-
-`.trim().toUpperCase();
-
-  navigator.clipboard.writeText(texto);
-  document.getElementById("copied").textContent = "Script TEC copiado!";
-  setTimeout(() => copied.textContent = "", 1500);
-
-  salvarHistorico(texto);
+@@ ${getDataHora()} ${nomeAtual()}: EQUIPE DE FIBRA ACIONADA, EM DESLOCAMENTO PARA ATIVIDADE.`.toUpperCase();
+copiarEGuardar(texto,"Script TEC copiado!","copiedCab");
 }
 </script>
 
