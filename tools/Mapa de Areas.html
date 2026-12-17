@@ -82,13 +82,24 @@ if(!window.L){
 }
 const map = window.L ? L.map('map').setView([-21.5,-42.5],7) : null;
 if(map){
-  /* fundo: CARTO; se falhar, OpenStreetMap */
-  let falhas=0;
-  const carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'}).addTo(map);
-  carto.on('tileerror',()=>{ if(++falhas===4){ map.removeLayer(carto);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);} });
+  /* fundo do mapa: OpenStreetMap (sem chave); se falhar, Esri. (O CARTO passou a exigir chave.) */
+  const FUNDOS=[
+    ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}],
+    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'}]
+  ];
+  let fundo=null,iFundo=-1,falhas=0,ok=0;
+  function trocarFundo(){
+    iFundo++; if(iFundo>=FUNDOS.length) return;
+    if(fundo) map.removeLayer(fundo);
+    falhas=0; ok=0;
+    fundo=L.tileLayer(FUNDOS[iFundo][0],FUNDOS[iFundo][1]).addTo(map);
+    fundo.on('tileload',()=>ok++);
+    fundo.on('tileerror',()=>{ if(++falhas>=4&&ok===0) trocarFundo(); });
+  }
+  trocarFundo();
 }
 
+let marker=null;
 const corDe=p=>CORES[p.a||p.s]||"#9ca3af";
 const style=f=>{const p=f.properties;
   if(p.cap) return {color:'#111',weight:1.5,fillOpacity:0,dashArray:null};
@@ -102,7 +113,10 @@ function layerFor(tipo){
 let mun=null,bai=null;
 if(map){
   mun=layerFor('m').addTo(map); bai=layerFor('b').addTo(map);
-  map.fitBounds(mun.getBounds());
+  /* enquadra as áreas (de novo quando a página termina de montar ou muda de tamanho) */
+  const enquadrar=()=>{ map.invalidateSize(); if(!marker) map.fitBounds(mun.getBounds()); };
+  enquadrar(); window.addEventListener('load',enquadrar);
+  let tz; window.addEventListener('resize',()=>{ clearTimeout(tz); tz=setTimeout(()=>map.invalidateSize(),150); });
   tMun.onchange=e=>e.target.checked?mun.addTo(map):map.removeLayer(mun);
   tBai.onchange=e=>e.target.checked?bai.addTo(map):map.removeLayer(bai);
 }
@@ -149,7 +163,6 @@ function quadro(m,b){
   return h;
 }
 
-let marker=null;
 function show(lat,lng,label){
   const a=areasAt(lng,lat), m=a.find(x=>x.t==='m'), b=a.find(x=>x.t==='b');
   let h=label?`<div><small>${esc(label)}</small></div>`:'';
