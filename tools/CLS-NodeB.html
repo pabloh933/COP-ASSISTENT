@@ -350,7 +350,12 @@ function lerArquivo(f){
 function iniciar(d,fonte,salvar){
   if(!d||!d.nodeb||!d.nodeb.linhas||!d.csl||!d.csl.linhas||typeof d.cf!=="object") throw new Error("formato inesperado");
   CF=d.cf; REG=d.regioes||{}; META=d.meta||{}; FONTE=fonte;
-  BAIRROS=Object.keys(CF).filter(k=>!k.includes("|")).sort((a,b)=>b.length-a.length)
+  /* bairros da CAPITAL do Rio (antes entravam também municípios do ES, como SERRA e CASTELO) */
+  BCAP={};
+  for(const [k,v] of Object.entries(CF)){ if(!AREAS_CAPITAL.includes(v)) continue; if(k.includes("|")&&!k.endsWith("|RJ")) continue; BCAP[k.split("|")[0]]=v; }
+  delete BCAP["ITAGUAI"];
+  for(const [a,n] of Object.entries(APELIDOS_BAIRRO)) if(BCAP[n]) BCAP[a]=BCAP[n];
+  BAIRROS=Object.keys(BCAP).sort((a,b)=>b.length-a.length)
     .map(k=>[k,new RegExp("(^|[^A-Z0-9])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![A-Z0-9])","g")]);
   const T=d.tabelas||{}, tab=n=>(T[n]||[]);
   const P={mun:tab("municipios"),bai:tab("bairros"),pre:tab("predios"),gue:tab("nomes_guerra"),raz:tab("razoes_sociais"),cid:tab("cidades_nodeb")};
@@ -372,6 +377,17 @@ function iniciar(d,fonte,salvar){
 }
 
 /* ===== CF ===== */
+const AREAS_CAPITAL=["CZS","NO1","NO2","NO3","SU2","OE1"];
+const ROTULOS_GENERICOS=["CENTRO DO RIO"];
+const APELIDOS_BAIRRO={"SANTA TEREZA":"SANTA TERESA","RECREIO":"RECREIO DOS BANDEIRANTES","SULACAP":"JARDIM SULACAP"};
+let BCAP={};
+/* bairro só define a área na capital do Rio; nas outras cidades vale a cidade
+   (antes "CENTRO" de Três Rios, Miracema etc. virava Centro Zona Sul) */
+function ehCapital(cidade,end){
+  const c=norm(cidade); if(c==="RIO DE JANEIRO") return true;
+  if(!c){ const m=String(end||"").match(CEP); return !!m&&+m[1]>=20000&&+m[1]<=23799; }
+  return false;
+}
 const mkCF=code=>code?{code,nome:REG[code]||"",ok:true}:{code:"—",nome:"NÃO DEFINIDO",ok:false};
 function cfPorNome(nome,uf){ const n=norm(nome); if(!n) return ""; return (uf&&CF[n+"|"+uf])||CF[n]||""; }
 function bairroNoTexto(txt){
@@ -396,10 +412,13 @@ function montarNodeB(l,P){
   let obs=mc?txt.slice(mc.index+mc[0].length).trim():""; if(/^(N\/A|\.)?$/i.test(obs)) obs="";
   let rua=antes,numero="",bairro=""; const n=antes.match(/^(.*?)\s+n[ºo°]\s+(\S+)\s*(.*)$/i);
   if(n){rua=n[1].replace(/[,\s]+$/,"");numero=n[2];bairro=n[3].trim()}
-  let code=cfPorNome(cidade,uf),origem=code?"cidade":"";
-  /* bairro só vale no RJ (no ES o CF é por município; "CENTRO" do Rio não se aplica) */
-  if(!code&&uf!=="ES"){ code=cfPorNome(bairro,uf); if(code)origem="bairro"; }
-  if(!code&&uf!=="ES"){ const b=bairroNoTexto(mc?end.slice(0,mc.index):end); if(b){code=CF[b];origem="bairro"} }
+  const generico=ROTULOS_GENERICOS.includes(norm(cidade));
+  let code=generico?"":cfPorNome(cidade,uf),origem=code?"cidade":"";
+  if(!code&&(generico||ehCapital(cidade,end))){
+    code=BCAP[norm(bairro)]||""; if(code)origem="bairro";
+    if(!code){ const mm=end.match(CEP); const b=bairroNoTexto(mm?end.slice(0,mm.index):end); if(b){code=BCAP[b];origem="bairro"} }
+  }
+  if(!code&&generico){ code=cfPorNome(cidade,uf); if(code)origem="cidade"; }
   return {tipo:"nodeb",id:cod,uf,cidade,bairro,rua,numero,cep:mc?`${mc[1]}-${mc[2]}`:"",obs,
     cf:mkCF(code),origem,razao:"",predio:"",guerra:"",siglas:"",
     idx:norm(cod+" "+cidade+" "+end),exact:[norm(cod)],cid:ix(P.cidN,l[2])};
@@ -411,7 +430,7 @@ function montarCSL(l,P){
   const k=uf+"|"+l[4]+"|"+l[5]; let c=cfCache.get(k);
   if(!c){
     let code=cfPorNome(cidade,uf),origem=code?"cidade":"";
-    if(!code&&uf!=="ES"){code=cfPorNome(bairro,uf);if(code)origem="bairro"}
+    if(!code&&norm(cidade)==="RIO DE JANEIRO"){code=BCAP[norm(bairro)]||"";if(code)origem="bairro"}
     c={cf:mkCF(code),origem}; cfCache.set(k,c);
   }
   const ids=[l[1],l[2]].filter(Boolean);
