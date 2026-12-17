@@ -272,6 +272,7 @@ const fmt=n=>n.toLocaleString("pt-BR");
 
 let CF={},REG={},BASE=[],BAIRROS=[],META={},FONTE="";
 let filtro="all",atuais=[],ativo=-1,cards=[],mostrando=0,pronto=false,total=0,cfHtml="";
+let LOCAIS=new Map(),opcoes=[],areaAtual="";
 
 /* ===== FONTES DA BASE: local (mesma pasta/Pages) → GitHub raw → jsDelivr ===== */
 function fontes() {
@@ -365,6 +366,7 @@ function iniciar(d,fonte,salvar){
   d.csl.linhas.forEach((l,i)=>csl[i]=montarCSL(l,P));
   d.nodeb.linhas.forEach((l,i)=>nb[i]=montarNodeB(l,P));
   BASE=csl.concat(nb);
+  montarLocais();
   $("stat").textContent=`${fmt(BASE.length)} registros`;
   $("n-all").textContent=fmt(BASE.length); $("n-csl").textContent=fmt(csl.length); $("n-nodeb").textContent=fmt(nb.length);
   const dt=META.atualizado_em?" • atualizada em "+META.atualizado_em.split("-").reverse().join("/"):"";
@@ -473,12 +475,46 @@ function destaque(txt,termos){
 
 const q=$("q"),sug=$("sug"),out=$("resultado"),xb=$("x");
 
+/* ===== LOCALIDADES (cidade ou bairro) -> ÁREA =====
+   Pesquisar o nome de uma cidade/bairro mostra a ÁREA, não a lista de endereços. */
+function areasDe(n){
+  const a=[]; if(CF[n]) a.push(["",CF[n]]);
+  for(const uf of["ES","RJ"]) if(CF[n+"|"+uf]) a.push([uf,CF[n+"|"+uf]]);
+  return a;
+}
+function montarLocais(){
+  const m=new Map();
+  const add=(n,nome)=>{ if(!n) return; let x=m.get(n); if(!x){ x={n,nome,qtd:0}; m.set(n,x); } return x; };
+  for(const r of BASE){ const x=add(r.cid,r.cidade); if(x) x.qtd++; }
+  for(const k of Object.keys(CF)){ const n=k.split("|")[0]; add(n,n); }
+  for(const x of m.values()) x.areas=areasDe(x.n);
+  LOCAIS=m;
+}
+function locaisPara(texto){
+  const n=norm(texto); if(n.length<2) return {exato:null,lista:[]};
+  const exato=LOCAIS.get(n)||null, lista=exato?[exato]:[];
+  if(n.length>=3){
+    const pre=[...LOCAIS.values()].filter(x=>x!==exato&&x.n.startsWith(n)).sort((a,b)=>b.qtd-a.qtd).slice(0,3);
+    lista.push(...pre);
+  }
+  return {exato,lista};
+}
+const txtArea=x=>x.areas.length?x.areas.map(([uf,c])=>`${REG[c]||c} (${c})${uf&&x.areas.length>1?" — "+uf:""}`).join(" / "):"área não definida";
 function cfCard(texto){
   const n=norm(texto); if(!n) return "";
-  const a=[]; if(CF[n]) a.push([n,CF[n]]);
-  for(const uf of["ES","RJ"]) if(CF[n+"|"+uf]) a.push([`${n} (${uf})`,CF[n+"|"+uf]]);
-  return a.map(([k,c])=>`<div class="cfcard anim"><p class="lbl">CF encontrado para</p><p class="nm">${esc(k)}</p>
+  const x=LOCAIS.get(n); const nome=x?x.nome:n;
+  const a=areasDe(n);
+  if(!a.length) return x&&x.qtd?`<div class="cfcard anim"><p class="lbl">CF de</p><p class="nm">${esc(nome)}</p>
+    <p class="cfb nd">NÃO DEFINIDO</p><p class="rg">Esta localidade ainda não está no mapa de CF.</p></div>`:"";
+  return a.map(([uf,c])=>`<div class="cfcard anim"><p class="lbl">CF encontrado para</p><p class="nm">${esc(nome)}${uf&&a.length>1?" ("+uf+")":""}</p>
     <p class="cfb">${esc(c)}</p><p class="rg">${esc(REG[c]||"")}</p></div>`).join("");
+}
+function mostrarArea(n){
+  const x=LOCAIS.get(n); if(!x) return;
+  fecharSug(); areaAtual=x.nome;
+  cards=BASE.filter(r=>r.cid===n&&(filtro==="all"||r.tipo===filtro)).sort((a,b)=>a.tipo===b.tipo?a.id.localeCompare(b.id):a.tipo==="csl"?-1:1);
+  total=cards.length; mostrando=0;
+  render(cfCard(n));
 }
 
 function buscarAuto(){
@@ -486,10 +522,22 @@ function buscarAuto(){
   if(!v.trim()){ fecharSug(); out.innerHTML=""; return; }
   if(norm(v).length<2){ fecharSug(); return; }
   const {termos,res}=pesquisar(v);
-  atuais=res.slice(0,10); ativo=-1;
+  const L=locaisPara(v);
+  /* nome exato de cidade/bairro: mostra só a área */
+  atuais=L.exato?[]:res.slice(0,10); ativo=-1;
+  opcoes=[...L.lista.map(x=>({loc:x.n})),...atuais.map(r=>({rec:r}))];
   sug.style.display="block"; q.setAttribute("aria-expanded","true");
-  if(!res.length){ sug.innerHTML=`<div class="none">Nenhum registro para <b>${esc(v)}</b></div>`; return; }
-  sug.innerHTML=atuais.map((r,i)=>`<div class="row" role="option" data-i="${i}">
+  const linhasLoc=L.lista.map((x,i)=>`<div class="row" role="option" data-o="${i}">
+      <span class="id">${esc(x.areas.map(a=>a[1]).join(" / ")||"—")}</span>
+      <span class="m"><b>📍 ${destaque(x.nome,termos)}</b> — ${esc(txtArea(x))}</span>
+      <span class="tag nodeb">ÁREA</span></div>`).join("");
+  if(L.exato){
+    sug.innerHTML=linhasLoc+`<div class="sfoot">Enter mostra a área de ${esc(L.exato.nome)}${L.exato.qtd?` • ${fmt(L.exato.qtd)} endereços nesta localidade`:""}</div>`;
+    return;
+  }
+  if(!res.length&&!L.lista.length){ sug.innerHTML=`<div class="none">Nenhum registro para <b>${esc(v)}</b></div>`; return; }
+  const base=L.lista.length;
+  sug.innerHTML=linhasLoc+atuais.map((r,i)=>`<div class="row" role="option" data-o="${base+i}">
       <span class="id">${destaque(r.id,termos)}</span>
       <span class="m"><b>${destaque(r.cidade,termos)}</b> — ${destaque(r.rua||"",termos)}</span>
       <span class="tag ${r.tipo}">${r.tipo==="csl"?"CSL":"NODEB"}</span><span class="tag uf">${r.uf||"—"}</span></div>`).join("")+
@@ -497,8 +545,11 @@ function buscarAuto(){
 }
 function fecharSug(){ sug.style.display="none"; sug.innerHTML=""; ativo=-1; q.setAttribute("aria-expanded","false"); }
 
+function escolher(o){ fecharSug(); if(!o) return; if(o.loc) mostrarArea(o.loc); else abrir(o.rec); }
 function buscar(){
   if(!pronto) return;
+  const L=locaisPara(q.value); if(L.exato){ mostrarArea(L.exato.n); return; }
+  areaAtual="";
   const {termos,res}=pesquisar(q.value); if(!termos.length) return;
   fecharSug();
   cards=res.slice(0,60); mostrando=Math.min(5,cards.length); total=res.length;
@@ -512,10 +563,10 @@ function render(cfh){
     return;
   }
   out.innerHTML=cfHtml+cards.slice(0,mostrando).map((r,i)=>cardHTML(r,i)).join("")+
-    (mostrando<cards.length?`<button class="mais" data-mais>Mostrar mais (${fmt(total-mostrando)} restantes${total>cards.length?", refine a busca para ver outros":""})</button>`:
+    (mostrando<cards.length?`<button class="mais" data-mais>${areaAtual&&!mostrando?`Ver os ${fmt(total)} endereços de ${esc(areaAtual)}`:`Mostrar mais (${fmt(total-mostrando)} restantes${total>cards.length?", refine a busca para ver outros":""})`}</button>`:
      (total>cards.length?`<p style="text-align:center;color:#cbd5e1;font-size:13px;margin:0">Exibindo os ${cards.length} primeiros de ${fmt(total)} — refine a busca.</p>`:""));
 }
-function abrir(r){ cards=[r]; mostrando=1; total=1; render(""); out.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+function abrir(r){ areaAtual=""; cards=[r]; mostrando=1; total=1; render(""); out.scrollIntoView({behavior:"smooth",block:"nearest"}); }
 
 /* ===== CARD ===== */
 const campo=(rot,val,cls="")=>val?`<div><p class="lbl">${rot}</p><p class="val ${cls}">${esc(val)}</p></div>`:"";
@@ -577,10 +628,10 @@ q.addEventListener("keydown",e=>{
     rows.forEach(r=>r.classList.remove("on"));
     ativo=(ativo+(e.key==="ArrowDown"?1:-1)+rows.length)%rows.length;
     rows[ativo].classList.add("on"); rows[ativo].scrollIntoView({block:"nearest"});
-  }else if(e.key==="Enter"){ e.preventDefault(); if(ativo>-1&&atuais[ativo]){fecharSug();abrir(atuais[ativo])}else buscar() }
+  }else if(e.key==="Enter"){ e.preventDefault(); if(ativo>-1&&opcoes[ativo]) escolher(opcoes[ativo]); else buscar() }
   else if(e.key==="Escape") fecharSug();
 });
-sug.addEventListener("click",e=>{const r=e.target.closest(".row"); if(r){const x=atuais[+r.dataset.i]; fecharSug(); abrir(x)}});
+sug.addEventListener("click",e=>{const r=e.target.closest(".row"); if(r) escolher(opcoes[+r.dataset.o]);});
 $("go").addEventListener("click",buscar);
 xb.addEventListener("click",()=>{q.value="";xb.style.display="none";fecharSug();out.innerHTML="";q.focus()});
 $("tabs").addEventListener("click",e=>{
