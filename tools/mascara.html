@@ -336,9 +336,18 @@ $("copyBtn").click();
 /* ===== CÓPIA AUTOMÁTICA DE CABEÇALHO ===== */
 
 /* "Copiar tudo" troca NOME pelo seu nome, como antes; a cópia avulsa mantém o texto original */
+/* moldura de todos os cabeçalhos:
+-------------------------------------
+
+#PED: INDISPONIBILIDADE TECNICA#
+
+-------------------------------------           */
+const LINHA="-------------------------------------";
+const moldura=cab=>`${LINHA}\n\n${cab.trim()}\n\n${LINHA}`;
+
 function cabecalho(trocarNome){
 if(!cabSel.value)return"";
-return trocarNome?cabSel.value.replace("NOME",nomeAtual()):cabSel.value;
+return moldura(trocarNome?cabSel.value.replace("NOME",nomeAtual()):cabSel.value);
 }
 
 cabSel.addEventListener("change",async()=>{
@@ -407,7 +416,7 @@ copiarEGuardar((cab?cab+"\n\n":"")+textoMascara(),"Copiado tudo!");
 /* ===== SCRIPTS PRONTOS ===== */
 
 function copiarScriptPED(){
-const texto=`#PED: INDISPONIBILIDADE TECNICA#
+const texto=`${moldura("#PED: INDISPONIBILIDADE TECNICA#")}
 
 ### --- ###
 
@@ -416,7 +425,7 @@ copiarEGuardar(texto,"Script PED copiado!","copiedCab");
 }
 
 function copiarScriptTEC(){
-const texto=`#TEC: NOME#
+const texto=`${moldura("#TEC: NOME#")}
 
 ### --- ###
 
