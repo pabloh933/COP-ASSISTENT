@@ -156,6 +156,24 @@ section.sec{padding:96px 0 40px}
 .contato h2{margin:0 0 8px;font-size:24px;font-weight:800}
 .contato p{margin:0;color:#cbd5e1}
 .contato strong{display:block;margin-top:16px;color:var(--accent);font-size:17px}
+/* ---------- Adicionar estação ---------- */
+.addov{position:fixed;inset:0;z-index:70;background:rgba(2,8,23,.6);overflow:auto;padding:24px 14px}
+.addov[hidden]{display:none}
+.addov .panel{display:block;max-width:760px;margin:0 auto}
+.addov textarea{width:100%;min-height:150px;margin:8px 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);resize:vertical}
+.addgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.addgrid label{min-width:0;display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600;color:var(--mut2);text-transform:uppercase;letter-spacing:.04em}
+.addgrid input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px;color:var(--ink);text-transform:uppercase;letter-spacing:0;font-weight:500}
+.addgrid .w2{grid-column:span 2}.addgrid .w4{grid-column:1/-1}
+.addinfo{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#f8fafc;font-size:13.5px;color:var(--txt)}
+.addinfo.warn{background:#fff7ed;color:#9a3412}
+.addov details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:13.5px}
+.addov summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.addov details input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;margin:6px 0}
+.addov .prow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.addov .btn.sm{padding:8px 14px;font-size:13.5px}
+.lnk-add{color:#fdba74;text-decoration:underline;cursor:pointer}
+@media(max-width:700px){.addgrid{grid-template-columns:1fr 1fr}.addgrid .w2{grid-column:1/-1}}
 footer{background:var(--primary);color:#cbd5e1;text-align:center;padding:24px;font-size:14px}
 footer small{display:block;margin-top:6px;font-size:12.5px;color:#94a3b8}
 footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
@@ -204,7 +222,7 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
       <button class="tab" data-f="csl" aria-pressed="false">CSL<small id="n-csl"></small></button>
       <button class="tab" data-f="nodeb" aria-pressed="false">NodeB<small id="n-nodeb"></small></button>
     </div>
-    <p class="hint">Exemplos: <code>ACB NR</code> <code>EES0001</code> <code>Copacabana</code> &nbsp;•&nbsp; ↑ ↓ navegam, Enter abre, Esc fecha</p>
+    <p class="hint">Exemplos: <code>ACB NR</code> <code>EES0001</code> <code>Copacabana</code> &nbsp;•&nbsp; ↑ ↓ navegam, Enter abre, Esc fecha &nbsp;•&nbsp; <a class="lnk-add" id="lnkAdd" href="#" role="button">➕ adicionar estação</a></p>
 
     <div class="estado" id="estado"></div>
 
@@ -244,10 +262,58 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
 
 <footer>
   © 2026 CSL 2.0 • Cadastro de Localização — Pablo H Alves
-  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar" href="#" role="button">atualizar base</a> • <a id="troca" href="#" role="button">carregar arquivo</a></span></small>
+  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar" href="#" role="button">atualizar base</a> • <a id="troca" href="#" role="button">carregar arquivo</a> • <a id="adicionar" href="#" role="button">adicionar estação</a></span></small>
 </footer>
 
 <div id="toast" role="status"></div>
+
+<!-- ADICIONAR / ATUALIZAR ESTAÇÃO -->
+<div class="addov" id="addOv" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="addTit">
+    <h3 id="addTit">➕ Adicionar ou atualizar estação</h3>
+    <p>Cole a tela do <b>CFM – Consulta de Estações</b>. Os campos são preenchidos sozinhos; confira e clique em <b>Adicionar</b>.</p>
+    <textarea id="addTxt" spellcheck="false" placeholder="ESTACAO.............: SMJ 0EC                 CODIGO SAP.....: 813557
+NOME DA RAZAO SOCIAL: CAIXA ECONOMICA FEDERAL            - CEF
+UF: ES MUNICIPIO....: SANTA MARIA DE JETIBA
+       BAIRRO.......: CENTRO
+       ENDERECO.....: R FLORENCIO AUGUSTO BERGER 30
+       CEP..........: 29645-000"></textarea>
+    <div class="addgrid">
+      <label>Localidade<input id="a_loc" placeholder="SMJ"></label>
+      <label>Estação<input id="a_est" placeholder="0EC"></label>
+      <label>UF<input id="a_uf" maxlength="2" placeholder="ES"></label>
+      <label>CEP<input id="a_cep" placeholder="00000-000"></label>
+      <label class="w2">Município<input id="a_mun"></label>
+      <label class="w2">Bairro<input id="a_bai"></label>
+      <label class="w4">Endereço<input id="a_end"></label>
+      <label class="w2">Razão social<input id="a_raz"></label>
+      <label>Nome de guerra<input id="a_gue"></label>
+      <label>Código SAP<input id="a_sap"></label>
+      <label class="w2">Prédio<input id="a_pre" placeholder="(igual à razão social)"></label>
+      <label>Sigla prédio<input id="a_spr"></label>
+      <label>Código prédio<input id="a_cpr"></label>
+    </div>
+    <div class="addinfo" id="addInfo">Cole a tela do CFM acima.</div>
+    <div class="prow">
+      <button class="btn copy" id="addOk" type="button">Adicionar</button>
+      <button class="btn ghost" id="addFechar" type="button">Fechar</button>
+    </div>
+    <details id="addCfg">
+      <summary>🔑 Envio para o GitHub (para todos verem)</summary>
+      <p id="cfgSt"></p>
+      <div id="cfgForm">
+        <p>Cole uma chave do GitHub (<i>fine-grained token</i>) com acesso só ao repositório <b>COP-ASSISTENT</b> e permissão <b>Contents: Read and write</b>. Ela fica guardada só neste navegador.</p>
+        <input id="cfgTok" type="password" autocomplete="off" placeholder="github_pat_...">
+        <div class="prow"><button class="btn copy sm" id="cfgSalvar" type="button">Salvar chave</button>
+          <a class="btn ghost sm" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Criar chave no GitHub ↗</a></div>
+      </div>
+      <div class="prow" id="cfgAcoes" hidden>
+        <button class="btn copy sm" id="cfgEnviar" type="button">Enviar pendentes</button>
+        <button class="btn ghost sm" id="cfgRemover" type="button">Remover chave</button>
+      </div>
+    </details>
+  </div>
+</div>
 
 <script>
 /* =====================================================================
@@ -365,10 +431,8 @@ function iniciar(d,fonte,salvar){
   const csl=new Array(d.csl.linhas.length), nb=new Array(d.nodeb.linhas.length);
   d.csl.linhas.forEach((l,i)=>csl[i]=montarCSL(l,P));
   d.nodeb.linhas.forEach((l,i)=>nb[i]=montarNodeB(l,P));
-  BASE=csl.concat(nb);
-  montarLocais();
-  $("stat").textContent=`${fmt(BASE.length)} registros`;
-  $("n-all").textContent=fmt(BASE.length); $("n-csl").textContent=fmt(csl.length); $("n-nodeb").textContent=fmt(nb.length);
+  CSL_BASE=csl; NB_BASE=nb; P_BASE=P;
+  recompor(false);
   const dt=META.atualizado_em?" • atualizada em "+META.atualizado_em.split("-").reverse().join("/"):"";
   $("meta").textContent=`Base v${META.versao||"?"}${dt} • fonte: ${fonte}`;
   $("acoes-base").hidden=false;
@@ -426,6 +490,140 @@ function montarNodeB(l,P){
     idx:norm(cod+" "+cidade+" "+end),exact:[norm(cod)],cid:ix(P.cidN,l[2])};
 }
 const cfCache=new Map();
+/* =====================================================================
+   ESTAÇÕES ADICIONADAS (Dados/CSL-adicionados.json + pendentes deste navegador)
+   ===================================================================== */
+const REPO="pabloh933/COP-ASSISTENT", ARQ_NOVOS="Dados/CSL-adicionados.json";
+const K_PEND="csl:pendentes", K_TOK="csl:ghToken";
+let CSL_BASE=[],NB_BASE=[],P_BASE=null,NOVOS_REMOTO=[];
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(_){return d}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(_){}};
+const chaveNovo=o=>norm((o.sigla_loc||"")+" "+(o.sigla_est||""));
+function pendentes(){ try{const a=JSON.parse(lsGet(K_PEND,"[]"));return Array.isArray(a)?a:[]}catch(_){return[]} }
+function gravarPendentes(a){ lsSet(K_PEND,a.length?JSON.stringify(a):null); }
+
+/* registro a partir dos textos (mesma regra de CF da base) */
+function montarNovo(o,pendente){
+  const uf=(o.uf||"").toUpperCase(), cidade=(o.municipio||"").toUpperCase(), bairro=(o.bairro||"").toUpperCase();
+  let code=cfPorNome(cidade,uf),origem=code?"cidade":"";
+  if(!code&&norm(cidade)==="RIO DE JANEIRO"){code=BCAP[norm(bairro)]||"";if(code)origem="bairro"}
+  const ids=[o.sigla_loc,o.sigla_est].filter(Boolean).map(x=>String(x).toUpperCase());
+  const razao=(o.razao_social||"").toUpperCase(), predio=(o.predio||razao).toUpperCase(), guerra=(o.nome_guerra||"").toUpperCase();
+  return {tipo:"csl",id:ids.join(" ")||"—",uf,cidade,bairro,rua:(o.endereco||"").toUpperCase(),numero:"",cep:o.cep||"",
+    obs:pendente?"⏳ adicionada neste navegador — ainda não enviada ao GitHub":"",
+    cf:mkCF(code),origem,razao,predio,guerra,siglas:ids.join(" / "),
+    idx:[norm(cidade),norm(bairro),norm(o.endereco),norm(razao),norm(predio),norm(guerra)].join(" "),
+    exact:[...ids.map(norm),norm(uf)],cid:norm(cidade),novo:true};
+}
+/* base principal + adicionadas (a mesma sigla substitui a antiga) */
+function recompor(manterBusca=true){
+  if(!P_BASE) return;
+  const mapa=new Map();
+  for(const o of NOVOS_REMOTO) mapa.set(chaveNovo(o),{o,p:false});
+  for(const o of pendentes()) if(!o.enviado||!mapa.has(chaveNovo(o))) mapa.set(chaveNovo(o),{o,p:!o.enviado});
+  const extras=[...mapa.values()].map(x=>montarNovo(x.o,x.p));
+  const subst=new Set(mapa.keys());
+  const csl=subst.size?CSL_BASE.filter(r=>!subst.has(norm(r.siglas.replace(" / "," ")))):CSL_BASE;
+  BASE=csl.concat(extras,NB_BASE);
+  montarLocais();
+  $("stat").textContent=`${fmt(BASE.length)} registros`;
+  $("n-all").textContent=fmt(BASE.length); $("n-csl").textContent=fmt(csl.length+extras.length); $("n-nodeb").textContent=fmt(NB_BASE.length);
+  if(manterBusca&&pronto&&q.value&&sug.style.display==="block") buscarAuto();
+}
+/* lê o arquivo de adicionadas (sem cache, para aparecer logo depois de enviar) */
+async function carregarNovos(){
+  const t="?t="+Date.now(), urls=[];
+  if(/^https?:$/.test(location.protocol)) urls.push("../"+ARQ_NOVOS+t);
+  urls.push(`https://raw.githubusercontent.com/${REPO}/main/${ARQ_NOVOS}${t}`);
+  for(const u of urls){
+    try{ const r=await fetch(u,{cache:"no-store"}); if(!r.ok) continue; const j=await r.json();
+      NOVOS_REMOTO=Array.isArray(j.linhas)?j.linhas:[];
+      /* o que já chegou ao arquivo deixa de ser pendente */
+      const rem=new Set(NOVOS_REMOTO.map(chaveNovo)); gravarPendentes(pendentes().filter(o=>!(o.enviado&&rem.has(chaveNovo(o)))));
+      recompor(); return; }catch(_){}
+  }
+}
+carregarNovos();
+
+/* ---------- lê a tela do CFM ---------- */
+function lerCFM(txt){
+  const t=String(txt||"").replace(/\r/g,"");
+  const campo=(rot)=>{ const m=t.match(new RegExp(rot+"[ .]*:[ \\t]*([^\\n]*?)(?=\\s{2,}[A-Z][A-Z .]*[.:]|\\s*$|\\n)","m")); return m?m[1].trim():""; };
+  const o={};
+  const est=campo("ESTACAO(?! EQUIVALENTE)").split(/\s+/);
+  o.sigla_loc=est[0]||""; o.sigla_est=est.slice(1).join(" ");
+  const ufm=t.match(/\bUF:\s*([A-Z]{2})\b/); o.uf=ufm?ufm[1]:"";
+  o.municipio=campo("MUNICIPIO"); o.bairro=campo("BAIRRO"); o.endereco=campo("ENDERECO");
+  o.cep=(t.match(/CEP[ .]*:\s*(\d{5}-?\d{3})/)||[])[1]||"";
+  const raz=t.match(/NOME DA RAZAO SOCIAL[ .]*:\s*([^\n]*)/);
+  if(raz){ const pr=raz[1].split(/\s+-\s+/); o.razao_social=pr[0].trim(); o.nome_guerra=(pr[1]||"").trim(); }
+  o.codigo_sap=(t.match(/CODIGO SAP[ .]*:\s*(\d+)/)||[])[1]||"";
+  o.codigo_predio=(t.match(/CODIGO PREDIO[ .]*:\s*(\d+)/)||[])[1]||"";
+  o.sigla_predio=(t.match(/SIGLA PREDIO[ .]*:\s*([A-Z0-9]+(?: [A-Z0-9]+)?)/)||[])[1]||"";
+  return o;
+}
+const CAMPOS={a_loc:"sigla_loc",a_est:"sigla_est",a_uf:"uf",a_cep:"cep",a_mun:"municipio",a_bai:"bairro",a_end:"endereco",
+  a_raz:"razao_social",a_gue:"nome_guerra",a_sap:"codigo_sap",a_pre:"predio",a_spr:"sigla_predio",a_cpr:"codigo_predio"};
+function lerForm(){ const o={}; for(const [id,k] of Object.entries(CAMPOS)) o[k]=$(id).value.trim().toUpperCase().replace(/\s+/g," "); if(!o.predio) o.predio=o.razao_social; return o; }
+function preencherForm(o){ for(const [id,k] of Object.entries(CAMPOS)) $(id).value=o[k]||""; atualizarInfo(); }
+function atualizarInfo(){
+  const o=lerForm(), el=$("addInfo");
+  if(!o.sigla_loc||!o.sigla_est||!o.uf||!o.municipio){ el.className="addinfo warn"; el.textContent="Faltam campos obrigatórios: localidade, estação, UF e município."; return false; }
+  const k=chaveNovo(o), ja=BASE.find(r=>r.tipo==="csl"&&norm(r.siglas.replace(" / "," "))===k);
+  const r=montarNovo(o,false);
+  el.className="addinfo"+(ja?" warn":"");
+  el.innerHTML=`<b>${esc(o.sigla_loc+" "+o.sigla_est)}</b> — ${esc(o.municipio)}/${esc(o.uf)} • CF: <b>${esc(r.cf.ok?r.cf.code+" – "+(REG[r.cf.code]||""):"não definido")}</b>`+
+    (ja?`<br>⚠️ Esta estação já existe (${esc(ja.cidade)} — ${esc(ja.rua)}). Adicionar vai <b>atualizar</b> os dados dela.`:"");
+  return true;
+}
+function abrirAdicionar(e){ if(e) e.preventDefault(); $("addOv").hidden=false; atualizarCfg(); $("addTxt").focus(); }
+function fecharAdicionar(){ $("addOv").hidden=true; }
+
+/* ---------- GitHub (precisa da chave) ---------- */
+const b64=s=>{const b=new TextEncoder().encode(s);let x="";for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(x)};
+const deb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,"")),c=>c.charCodeAt(0)));
+async function gh(metodo,caminho,corpo){
+  const r=await fetch("https://api.github.com/repos/"+REPO+caminho,{method:metodo,cache:"no-store",
+    headers:{"Authorization":"Bearer "+lsGet(K_TOK,""),"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},
+    body:corpo?JSON.stringify(corpo):undefined});
+  return r;
+}
+function textoArquivo(linhas){
+  return '{\n  "leia_me": "Estações incluídas pelo CSL 2.0 (botão \\"adicionar estação\\"). O CSL junta estas linhas com a base principal (Dados-CLS-Nodeb.json); a mesma sigla substitui o registro antigo.",\n'+
+    '  "atualizado_em": "'+new Date().toISOString().slice(0,10)+'",\n  "linhas": [\n'+linhas.map(l=>"    "+JSON.stringify(l)).join(",\n")+"\n  ]\n}\n";
+}
+async function enviarPendentes(){
+  const pend=pendentes().filter(o=>!o.enviado);
+  if(!pend.length) return toast("Nada pendente para enviar.");
+  if(!lsGet(K_TOK,"")) { $("addCfg").open=true; return toast("Configure a chave do GitHub para enviar."); }
+  for(let tent=0;tent<2;tent++){
+    const g=await gh("GET","/contents/"+encodeURI(ARQ_NOVOS)+"?ref=main");
+    if(g.status===401||g.status===403) return toast("⚠️ Chave do GitHub recusada — confira a permissão Contents: Read and write.");
+    let atual=[],sha;
+    if(g.ok){ const j=await g.json(); sha=j.sha; try{ atual=JSON.parse(deb64(j.content)).linhas||[]; }catch(_){ atual=[]; } }
+    else if(g.status!==404) return toast("⚠️ Não consegui ler o arquivo no GitHub (HTTP "+g.status+").");
+    const mapa=new Map(atual.map(o=>[chaveNovo(o),o]));
+    for(const o of pend){ const c={...o}; delete c.enviado; mapa.set(chaveNovo(o),c); }
+    const linhas=[...mapa.values()];
+    const msg="CSL: "+pend.map(o=>o.sigla_loc+" "+o.sigla_est).join(", ")+" (adicionado pelo CSL 2.0)";
+    const r=await gh("PUT","/contents/"+encodeURI(ARQ_NOVOS),{message:msg,content:b64(textoArquivo(linhas)),branch:"main",...(sha?{sha}:{})});
+    if(r.ok){
+      gravarPendentes(pendentes().map(o=>pend.some(x=>chaveNovo(x)===chaveNovo(o))?{...o,enviado:true}:o));
+      NOVOS_REMOTO=linhas; recompor(); atualizarCfg();
+      return toast("✅ Enviado ao GitHub — em cerca de 1 minuto aparece para todos.");
+    }
+    if(r.status!==409&&r.status!==422) return toast("⚠️ O GitHub recusou o envio (HTTP "+r.status+").");
+  }
+  toast("⚠️ O arquivo mudou no GitHub enquanto enviava. Tente de novo.");
+}
+function atualizarCfg(){
+  const tem=!!lsGet(K_TOK,""), n=pendentes().filter(o=>!o.enviado).length;
+  $("cfgForm").hidden=tem; $("cfgAcoes").hidden=!tem;
+  $("cfgEnviar").textContent=`Enviar pendentes (${n})`; $("cfgEnviar").disabled=!n;
+  $("cfgSt").innerHTML=tem?`✅ Chave configurada neste navegador. ${n?`<b>${n}</b> estação(ões) aguardando envio.`:"Nenhuma estação pendente."}`
+                         :`Sem chave: as estações ficam salvas <b>só neste navegador</b> até serem enviadas.`;
+}
+
 function montarCSL(l,P){
   /* [uf, sigla_loc, sigla_est, predio, municipio, bairro, endereco, cep, nome_guerra, razao_social] */
   const uf=(l[0]||"").toUpperCase(), cidade=ix(P.mun,l[4]), bairro=ix(P.bai,l[5]);
@@ -650,6 +848,32 @@ file.addEventListener("change",()=>lerArquivo(file.files[0]));
 drop.addEventListener("drop",e=>lerArquivo(e.dataTransfer.files[0]));
 $("retry").addEventListener("click",carregar);
 $("atualizar").addEventListener("click",e=>{e.preventDefault();pronto=false;q.disabled=true;$("go").disabled=true;carregar()});
+$("lnkAdd").addEventListener("click",abrirAdicionar);
+$("adicionar").addEventListener("click",abrirAdicionar);
+$("addFechar").onclick=fecharAdicionar;
+$("addOv").addEventListener("click",e=>{ if(e.target.id==="addOv") fecharAdicionar(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("addOv").hidden) fecharAdicionar(); });
+$("addTxt").addEventListener("input",()=>preencherForm(lerCFM($("addTxt").value)));
+Object.keys(CAMPOS).forEach(id=>$(id).addEventListener("input",atualizarInfo));
+$("addOk").onclick=async()=>{
+  if(!pronto) return toast("Aguarde a base carregar.");
+  if(!atualizarInfo()) return;
+  const o={...lerForm(),adicionado_em:new Date().toISOString().slice(0,10)};
+  const lista=pendentes().filter(x=>chaveNovo(x)!==chaveNovo(o)); lista.push(o); gravarPendentes(lista);
+  recompor();
+  fecharAdicionar(); $("addTxt").value=""; preencherForm({});
+  const r=BASE.find(x=>x.novo&&norm(x.siglas.replace(" / "," "))===chaveNovo(o)); if(r) abrir(r);
+  if(lsGet(K_TOK,"")) await enviarPendentes(); else toast("✅ Adicionada neste navegador. Configure a chave do GitHub para todos verem.");
+};
+$("cfgSalvar").onclick=async()=>{
+  const t=$("cfgTok").value.trim(); if(!t) return;
+  lsSet(K_TOK,t); const r=await gh("GET","");
+  if(!r.ok){ lsSet(K_TOK,null); return toast("⚠️ Chave inválida (HTTP "+r.status+")."); }
+  const j=await r.json(); if(j.permissions&&j.permissions.push===false){ lsSet(K_TOK,null); return toast("⚠️ A chave não tem permissão de escrita no repositório."); }
+  $("cfgTok").value=""; atualizarCfg(); toast("✅ Chave salva neste navegador.");
+};
+$("cfgRemover").onclick=()=>{ lsSet(K_TOK,null); atualizarCfg(); toast("Chave removida deste navegador."); };
+$("cfgEnviar").onclick=enviarPendentes;
 $("troca").addEventListener("click",e=>{e.preventDefault(); $("p-txt").textContent="Selecione um arquivo dados.json no formato do banco unificado."; $("p-lista").innerHTML=""; $("panel").style.display="block"; $("inicio").scrollIntoView({behavior:"smooth"}) });
 
 carregar();

@@ -1,0 +1,7 @@
+{
+  "leia_me": "Estações incluídas pelo CSL 2.0 (botão \"adicionar estação\"). O CSL junta estas linhas com a base principal (Dados-CLS-Nodeb.json); a mesma sigla substitui o registro antigo.",
+  "atualizado_em": "2026-12-21",
+  "linhas": [
+    {"uf": "ES", "sigla_loc": "SMJ", "sigla_est": "0EC", "municipio": "SANTA MARIA DE JETIBA", "bairro": "CENTRO", "endereco": "R FLORENCIO AUGUSTO BERGER 30", "cep": "29645-000", "razao_social": "CAIXA ECONOMICA FEDERAL", "nome_guerra": "CEF", "predio": "CAIXA ECONOMICA FEDERAL", "codigo_sap": "813557", "codigo_predio": "600128", "sigla_predio": "SMJ 0E7", "adicionado_em": "2026-12-21"}
+  ]
+}
