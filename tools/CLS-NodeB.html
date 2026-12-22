@@ -222,7 +222,7 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
       <button class="tab" data-f="csl" aria-pressed="false">CSL<small id="n-csl"></small></button>
       <button class="tab" data-f="nodeb" aria-pressed="false">NodeB<small id="n-nodeb"></small></button>
     </div>
-    <p class="hint">Exemplos: <code>ACB NR</code> <code>EES0001</code> <code>Copacabana</code> &nbsp;•&nbsp; ↑ ↓ navegam, Enter abre, Esc fecha &nbsp;•&nbsp; <a class="lnk-add" id="lnkAdd" href="#" role="button">➕ adicionar estação</a></p>
+    <p class="hint">Exemplos: <code>ACB NR</code> <code>EES0001</code> <code>Copacabana</code> &nbsp;•&nbsp; ↑ ↓ navegam, Enter abre, Esc fecha &nbsp;•&nbsp; <a class="lnk-add" id="lnkAdd" href="#" role="button">➕ adicionar estação</a> &nbsp;•&nbsp; <a class="lnk-add" id="lnkAreas" href="#" role="button">🗺️ importar áreas</a></p>
 
     <div class="estado" id="estado"></div>
 
@@ -262,10 +262,25 @@ footer a{color:#fdba74;cursor:pointer;text-decoration:underline;margin:0 4px}
 
 <footer>
   © 2026 CSL 2.0 • Cadastro de Localização — Pablo H Alves
-  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar" href="#" role="button">atualizar base</a> • <a id="troca" href="#" role="button">carregar arquivo</a> • <a id="adicionar" href="#" role="button">adicionar estação</a></span></small>
+  <small><span id="meta"></span> <span id="acoes-base" hidden>• <a id="atualizar" href="#" role="button">atualizar base</a> • <a id="troca" href="#" role="button">carregar arquivo</a> • <a id="adicionar" href="#" role="button">adicionar estação</a> • <a id="importarAreas" href="#" role="button">importar áreas</a></span></small>
 </footer>
 
 <div id="toast" role="status"></div>
+
+<!-- IMPORTAR ÁREAS (arquivo do Auto Embratel) -->
+<div class="addov" id="areaOv" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="areaTit">
+    <h3 id="areaTit">🗺️ Importar áreas (Auto Embratel)</h3>
+    <p>Selecione o arquivo de áreas exportado do <b>Auto Embratel</b> (ex.: <code>areas-cadastradas.json</code>) para ver o que muda.</p>
+    <div class="drop" id="areaDrop" tabindex="0">Arraste o arquivo <b>.json</b> aqui ou clique para selecionar</div>
+    <input type="file" id="areaFile" accept=".json,application/json" hidden>
+    <div id="areaRes"></div>
+    <div class="prow">
+      <a class="btn copy" id="areaEnviar" href="https://github.com/pabloh933/COP-Banco/upload/main/entrada" target="_blank" rel="noopener" hidden>Enviar ao banco (GitHub) ↗</a>
+      <button class="btn ghost" id="areaFechar" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
 
 <!-- ADICIONAR / ATUALIZAR ESTAÇÃO -->
 <div class="addov" id="addOv" hidden>
@@ -329,7 +344,7 @@ const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const CEP=/\b(\d{5})-?(\d{3})\b/;
 const fmt=n=>n.toLocaleString("pt-BR");
 
-let CF={},REG={},BASE=[],BAIRROS=[],META={},FONTE="";
+let CF={},CF_SITES={},REG={},BASE=[],BAIRROS=[],META={},FONTE="";
 let filtro="all",atuais=[],ativo=-1,cards=[],mostrando=0,pronto=false,total=0,cfHtml="";
 let LOCAIS=new Map(),opcoes=[],areaAtual="";
 
@@ -409,7 +424,7 @@ function lerArquivo(f){
 
 function iniciar(d,fonte,salvar){
   if(!d||!d.nodeb||!d.nodeb.linhas||!d.csl||!d.csl.linhas||typeof d.cf!=="object") throw new Error("formato inesperado");
-  CF=d.cf; REG=d.regioes||{}; META=d.meta||{}; FONTE=fonte;
+  CF=d.cf; CF_SITES=d.cf_sites||{}; REG=d.regioes||{}; META=d.meta||{}; FONTE=fonte;
   /* bairros da CAPITAL do Rio (antes entravam também municípios do ES, como SERRA e CASTELO) */
   BCAP={};
   for(const [k,v] of Object.entries(CF)){ if(!AREAS_CAPITAL.includes(v)) continue; if(k.includes("|")&&!k.endsWith("|RJ")) continue; BCAP[k.split("|")[0]]=v; }
@@ -424,6 +439,7 @@ function iniciar(d,fonte,salvar){
   const csl=new Array(d.csl.linhas.length), nb=new Array(d.nodeb.linhas.length);
   d.csl.linhas.forEach((l,i)=>csl[i]=montarCSL(l,P));
   d.nodeb.linhas.forEach((l,i)=>nb[i]=montarNodeB(l,P));
+  csl.forEach(aplicarAreaSite); nb.forEach(aplicarAreaSite);
   CSL_BASE=csl; NB_BASE=nb; P_BASE=P;
   recompor(false);
   const dt=META.atualizado_em?" • atualizada em "+META.atualizado_em.split("-").reverse().join("/"):"";
@@ -495,6 +511,13 @@ try{ ["csl:ghToken","csl:pendentes"].forEach(k=>localStorage.removeItem(k)); }ca
 function pendentes(){ try{const a=JSON.parse(localStorage.getItem(K_PEND)||"[]");return Array.isArray(a)?a:[]}catch(_){return[]} }
 function gravarPendentes(a){ try{ a.length?localStorage.setItem(K_PEND,JSON.stringify(a)):localStorage.removeItem(K_PEND); }catch(_){} }
 
+/* área cadastrada para uma estação específica (cf_sites, vinda do Auto Embratel) vale acima das outras regras */
+function aplicarAreaSite(r){
+  const k=r.tipo==="nodeb"?norm(r.id):norm(r.siglas.replace(" / "," "));
+  const c=CF_SITES[k]; if(c){ r.cf=mkCF(c); r.origem="estacao"; }
+  return r;
+}
+
 /* registro a partir dos textos (mesma regra de CF da base) */
 function montarNovo(o){
   const uf=(o.uf||"").toUpperCase(), cidade=(o.municipio||"").toUpperCase(), bairro=(o.bairro||"").toUpperCase();
@@ -508,6 +531,7 @@ function montarNovo(o){
     idx:[norm(cidade),norm(bairro),norm(o.endereco),norm(razao),norm(predio),norm(guerra)].join(" "),
     exact:[...ids.map(norm),norm(uf)],cid:norm(cidade),novo:true};
 }
+const montarNovoComArea=o=>aplicarAreaSite(montarNovo(o));
 /* base principal + adicionadas (a mesma sigla substitui a antiga) */
 function recompor(manterBusca=true){
   if(!P_BASE) return;
@@ -516,7 +540,7 @@ function recompor(manterBusca=true){
   const pend=pendentes().filter(o=>{ const r=naBase.get(chaveNovo(o)); return !(r&&norm(r.cidade)===norm(o.municipio)&&norm(r.rua)===norm(o.endereco)); });
   if(pend.length!==pendentes().length) gravarPendentes(pend);
   const mapa=new Map(pend.map(o=>[chaveNovo(o),o]));
-  const extras=[...mapa.values()].map(montarNovo);
+  const extras=[...mapa.values()].map(montarNovoComArea);
   const subst=new Set(mapa.keys());
   const csl=subst.size?CSL_BASE.filter(r=>!subst.has(norm(r.siglas.replace(" / "," ")))):CSL_BASE;
   BASE=csl.concat(extras,NB_BASE);
@@ -558,6 +582,35 @@ function atualizarInfo(){
 }
 function abrirAdicionar(e){ if(e) e.preventDefault(); $("addOv").hidden=false; mostrarPendentes(); $("addTxt").focus(); }
 function fecharAdicionar(){ $("addOv").hidden=true; }
+
+/* ---------- importar áreas ---------- */
+function analisarAreas(d){
+  if(!d||typeof d!=="object"||!["m","b","s"].some(k=>k in d)) throw new Error("Não é um arquivo de áreas (esperava as seções m, b e s).");
+  const r={novos:[],mudam:[],iguais:0,avisos:[]};
+  const ver=(tipo,nome,atual,a)=>{ if(!REG[a]) return r.avisos.push(`${tipo} ${nome}: código ${a} desconhecido`);
+    if(atual===a) r.iguais++; else (atual?r.mudam:r.novos).push({tipo,nome,de:atual,a}); };
+  for(const [n,v] of Object.entries(d.m||{})){ const k=norm(n), a=String(v&&v.a||"").toUpperCase(); ver("município",k,CF[k],a); }
+  for(const [c,v] of Object.entries(d.b||{})){ const [m,b]=c.split("|"), k=norm(b), a=String(v&&v.a||"").toUpperCase();
+    if(norm(m)!=="RIO DE JANEIRO"){ r.avisos.push(`bairro ${c}: só a capital do Rio usa bairro`); continue; }
+    ver("bairro",k,CF[k]||CF[k+"|RJ"],a); }
+  for(const [e,v] of Object.entries(d.s||{})){ const k=norm(e), a=String(v&&v.a||"").toUpperCase(); ver("estação",k,CF_SITES[k],a); }
+  return r;
+}
+function lerArquivoAreas(f){
+  if(!f) return;
+  f.text().then(t=>{
+    const r=analisarAreas(JSON.parse(t));
+    const lin=x=>`<li><b>${esc(x.nome)}</b> <small>(${esc(x.tipo)})</small> ${x.de?esc(x.de)+" → ":""}<b>${esc(x.a)}</b> <small>${esc(REG[x.a]||"")}</small></li>`;
+    $("areaRes").innerHTML=`<div class="addinfo"><b>${esc(f.name)}</b>: <b>${r.novos.length}</b> novas, <b>${r.mudam.length}</b> alteradas, ${r.iguais} já iguais.</div>`+
+      (r.mudam.length?`<p><b>Vão mudar:</b></p><ul>${r.mudam.map(lin).join("")}</ul>`:"")+
+      (r.novos.length?`<details><summary>Ver as ${r.novos.length} novas</summary><ul>${r.novos.map(lin).join("")}</ul></details>`:"")+
+      (r.avisos.length?`<div class="addinfo warn">${r.avisos.map(esc).join("<br>")}</div>`:"")+
+      (r.novos.length||r.mudam.length?`<p style="margin-top:12px">Para gravar: clique em <b>Enviar ao banco</b>, solte este mesmo arquivo na página do GitHub e clique em <b>Commit changes</b>. Em cerca de 1 minuto as áreas entram no banco.</p>`
+                                      :`<p style="margin-top:12px">Nada novo: o banco já tem essas áreas.</p>`);
+    $("areaEnviar").hidden=!(r.novos.length||r.mudam.length);
+  }).catch(e=>{ $("areaRes").innerHTML=`<div class="addinfo warn">⚠️ ${esc(e.message||"Arquivo inválido")}</div>`; $("areaEnviar").hidden=true; });
+}
+function abrirAreas(e){ if(e) e.preventDefault(); if(!pronto) return toast("Aguarde a base carregar."); $("areaRes").innerHTML=""; $("areaEnviar").hidden=true; $("areaOv").hidden=false; }
 
 /* ---------- pedido no GitHub (o login do GitHub é a "senha") ---------- */
 function urlPedido(lista){
@@ -736,6 +789,7 @@ function cardHTML(r,i){
       <div><p class="lbl">Localidade</p><p class="loc">${esc(r.cidade||"—")}</p></div>
     </div>
     ${nd?`<div class="note">⚠️ Esta localidade ainda não está no mapa de CF. Inclua em <b>dados.json → cf</b> para ela passar a ser identificada.</div>`:""}
+    ${r.origem==="estacao"?`<div class="note info">ℹ️ CF cadastrado para esta estação (áreas do Auto Embratel).</div>`:""}
     ${r.origem==="bairro"&&r.tipo==="nodeb"?`<div class="note info">ℹ️ CF identificado pelo <b>bairro</b> do endereço (a cidade é grande demais para ter um único CF).</div>`:""}
     <div class="fields">
       ${campo("Sigla",r.siglas)}${campo("Prédio",r.predio)}
@@ -802,6 +856,17 @@ drop.addEventListener("drop",e=>lerArquivo(e.dataTransfer.files[0]));
 $("retry").addEventListener("click",carregar);
 $("atualizar").addEventListener("click",e=>{e.preventDefault();pronto=false;q.disabled=true;$("go").disabled=true;carregar()});
 $("lnkAdd").addEventListener("click",abrirAdicionar);
+$("lnkAreas").addEventListener("click",abrirAreas);
+$("importarAreas").addEventListener("click",abrirAreas);
+$("areaFechar").onclick=()=>{ $("areaOv").hidden=true; };
+$("areaOv").addEventListener("click",e=>{ if(e.target.id==="areaOv") $("areaOv").hidden=true; });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("areaOv").hidden=true; });
+$("areaDrop").onclick=()=>$("areaFile").click();
+$("areaDrop").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("areaFile").click(); } };
+$("areaFile").onchange=()=>{ lerArquivoAreas($("areaFile").files[0]); $("areaFile").value=""; };
+["dragover","dragenter"].forEach(ev=>$("areaDrop").addEventListener(ev,e=>{e.preventDefault();$("areaDrop").classList.add("over")}));
+["dragleave","drop"].forEach(ev=>$("areaDrop").addEventListener(ev,e=>{e.preventDefault();$("areaDrop").classList.remove("over")}));
+$("areaDrop").addEventListener("drop",e=>lerArquivoAreas(e.dataTransfer.files[0]));
 $("adicionar").addEventListener("click",abrirAdicionar);
 $("addFechar").onclick=fecharAdicionar;
 $("addOv").addEventListener("click",e=>{ if(e.target.id==="addOv") fecharAdicionar(); });
