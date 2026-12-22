@@ -294,23 +294,15 @@ UF: ES MUNICIPIO....: SANTA MARIA DE JETIBA
       <label>Código prédio<input id="a_cpr"></label>
     </div>
     <div class="addinfo" id="addInfo">Cole a tela do CFM acima.</div>
-    <div class="addgrid" style="margin-top:12px">
-      <label class="w2">🔒 Senha do admin<input id="addSenha" type="password" autocomplete="current-password" style="text-transform:none"></label>
-    </div>
+    <p style="margin-top:12px;font-size:13.5px">Ao clicar em <b>Adicionar</b>, a estação já aparece aqui e abre o <b>GitHub</b> com o pedido pronto:
+       clique em <b>Create</b> (precisa estar entrando com a conta do repositório). Em poucos minutos ela entra no <b>banco de dados</b> para todos.</p>
     <div class="prow">
       <button class="btn copy" id="addOk" type="button">Adicionar</button>
       <button class="btn ghost" id="addFechar" type="button">Fechar</button>
     </div>
-    <details id="addCfg">
-      <summary>⚙️ Configurar senha do admin (só o responsável)</summary>
-      <p id="cfgSt"></p>
-      <p>1. Crie uma chave no GitHub (<i>fine-grained token</i>) com acesso só ao repositório <b>COP-ASSISTENT</b> e permissão <b>Contents: Read and write</b>.
-         <a class="lnk-add" style="color:var(--accent-d)" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Criar chave ↗</a></p>
-      <input id="cfgTok" type="password" autocomplete="off" placeholder="Chave do GitHub (github_pat_...)">
-      <p>2. Escolha a senha do admin (mínimo 8 caracteres). A chave fica guardada no repositório <b>criptografada com essa senha</b>.</p>
-      <input id="cfgSenha" type="password" autocomplete="new-password" placeholder="Nova senha do admin">
-      <input id="cfgSenha2" type="password" autocomplete="new-password" placeholder="Repita a senha">
-      <div class="prow"><button class="btn copy sm" id="cfgSalvar" type="button">Salvar configuração</button></div>
+    <details id="addPend">
+      <summary id="pendTit">⏳ Aguardando entrar no banco</summary>
+      <div id="pendLista"></div>
     </details>
   </div>
 </div>
@@ -321,9 +313,10 @@ UF: ES MUNICIPIO....: SANTA MARIA DE JETIBA
    (o repositório precisa ser PÚBLICO para o site conseguir ler o arquivo)
    ===================================================================== */
 const CONFIG = {
-    arquivoLocal: "../Dados/Dados-CLS-Nodeb.json",   /* mesmo site (GitHub Pages) — mais rápido */
-    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-ASSISTENT/main/Dados/Dados-CLS-Nodeb.json",
-    urlCDN: "https://cdn.jsdelivr.net/gh/pabloh933/COP-ASSISTENT@main/Dados/Dados-CLS-Nodeb.json"
+    /* o banco fica no repositório COP-Banco (só dados) */
+    urlBase: "https://raw.githubusercontent.com/pabloh933/COP-Banco/main/Dados/Dados-CLS-Nodeb.json",
+    urlCDN: "https://cdn.jsdelivr.net/gh/pabloh933/COP-Banco@main/Dados/Dados-CLS-Nodeb.json",
+    arquivoLocal: "../Dados/Dados-CLS-Nodeb.json"   /* cópia antiga no site, só se o COP-Banco não responder */
 };
 
 /* ===== UTILITÁRIOS ===== */
@@ -342,11 +335,11 @@ let LOCAIS=new Map(),opcoes=[],areaAtual="";
 
 /* ===== FONTES DA BASE: local (mesma pasta/Pages) → GitHub raw → jsDelivr ===== */
 function fontes() {
-    const f = [];
-    /* aberto pelo site (http/https): tenta primeiro o arquivo do próprio site */
-    if (/^https?:$/.test(location.protocol)) f.push({ nome: "Site (GitHub Pages)", url: CONFIG.arquivoLocal });
-    f.push({ nome: "GitHub Raw", url: CONFIG.urlBase });
-    f.push({ nome: "jsDelivr (CDN)", url: CONFIG.urlCDN });
+    const f = [
+        { nome: "COP-Banco (GitHub)", url: CONFIG.urlBase },
+        { nome: "COP-Banco (jsDelivr)", url: CONFIG.urlCDN }
+    ];
+    if (/^https?:$/.test(location.protocol)) f.push({ nome: "cópia antiga do site", url: CONFIG.arquivoLocal });
     return f;
 }
 
@@ -491,14 +484,16 @@ function montarNodeB(l,P){
 }
 const cfCache=new Map();
 /* =====================================================================
-   ESTAÇÕES ADICIONADAS (Dados/CSL-adicionados.json) — cadastro exige a senha do admin
+   ESTAÇÕES ADICIONADAS — ficam neste navegador até entrarem no banco (repositório COP-Banco)
    ===================================================================== */
-const REPO="pabloh933/COP-ASSISTENT", ARQ_NOVOS="Dados/CSL-adicionados.json";
-const ARQ_ADMIN="Dados/CSL-admin.json";
+const REPO_BANCO="pabloh933/COP-Banco";
+const K_PEND="csl:aguardando";
+let CSL_BASE=[],NB_BASE=[],P_BASE=null;
 const hoje=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;};
-let CSL_BASE=[],NB_BASE=[],P_BASE=null,NOVOS_REMOTO=[];
 const chaveNovo=o=>norm((o.sigla_loc||"")+" "+(o.sigla_est||""));
-try{ localStorage.removeItem("csl:ghToken"); localStorage.removeItem("csl:pendentes"); }catch(_){}   /* versão anterior */
+try{ ["csl:ghToken","csl:pendentes"].forEach(k=>localStorage.removeItem(k)); }catch(_){}   /* versões anteriores */
+function pendentes(){ try{const a=JSON.parse(localStorage.getItem(K_PEND)||"[]");return Array.isArray(a)?a:[]}catch(_){return[]} }
+function gravarPendentes(a){ try{ a.length?localStorage.setItem(K_PEND,JSON.stringify(a)):localStorage.removeItem(K_PEND); }catch(_){} }
 
 /* registro a partir dos textos (mesma regra de CF da base) */
 function montarNovo(o){
@@ -508,7 +503,7 @@ function montarNovo(o){
   const ids=[o.sigla_loc,o.sigla_est].filter(Boolean).map(x=>String(x).toUpperCase());
   const razao=(o.razao_social||"").toUpperCase(), predio=(o.predio||razao).toUpperCase(), guerra=(o.nome_guerra||"").toUpperCase();
   return {tipo:"csl",id:ids.join(" ")||"—",uf,cidade,bairro,rua:(o.endereco||"").toUpperCase(),numero:"",cep:o.cep||"",
-    obs:"",
+    obs:"⏳ adicionada neste navegador — aguardando entrar no banco de dados (confirme o pedido no GitHub)",
     cf:mkCF(code),origem,razao,predio,guerra,siglas:ids.join(" / "),
     idx:[norm(cidade),norm(bairro),norm(o.endereco),norm(razao),norm(predio),norm(guerra)].join(" "),
     exact:[...ids.map(norm),norm(uf)],cid:norm(cidade),novo:true};
@@ -516,8 +511,11 @@ function montarNovo(o){
 /* base principal + adicionadas (a mesma sigla substitui a antiga) */
 function recompor(manterBusca=true){
   if(!P_BASE) return;
-  const mapa=new Map();
-  for(const o of NOVOS_REMOTO) mapa.set(chaveNovo(o),o);
+  /* o que já entrou no banco (mesma sigla, município e endereço) deixa de ficar aguardando */
+  const naBase=new Map(CSL_BASE.map(r=>[norm(r.siglas.replace(" / "," ")),r]));
+  const pend=pendentes().filter(o=>{ const r=naBase.get(chaveNovo(o)); return !(r&&norm(r.cidade)===norm(o.municipio)&&norm(r.rua)===norm(o.endereco)); });
+  if(pend.length!==pendentes().length) gravarPendentes(pend);
+  const mapa=new Map(pend.map(o=>[chaveNovo(o),o]));
   const extras=[...mapa.values()].map(montarNovo);
   const subst=new Set(mapa.keys());
   const csl=subst.size?CSL_BASE.filter(r=>!subst.has(norm(r.siglas.replace(" / "," ")))):CSL_BASE;
@@ -527,19 +525,6 @@ function recompor(manterBusca=true){
   $("n-all").textContent=fmt(BASE.length); $("n-csl").textContent=fmt(csl.length+extras.length); $("n-nodeb").textContent=fmt(NB_BASE.length);
   if(manterBusca&&pronto&&q.value&&sug.style.display==="block") buscarAuto();
 }
-/* lê o arquivo de adicionadas (sem cache, para aparecer logo depois de enviar) */
-async function carregarNovos(){
-  const t="?t="+Date.now(), urls=[];
-  if(/^https?:$/.test(location.protocol)) urls.push("../"+ARQ_NOVOS+t);
-  urls.push(`https://raw.githubusercontent.com/${REPO}/main/${ARQ_NOVOS}${t}`);
-  for(const u of urls){
-    try{ const r=await fetch(u,{cache:"no-store"}); if(!r.ok) continue; const j=await r.json();
-      NOVOS_REMOTO=Array.isArray(j.linhas)?j.linhas:[];
-      recompor(); return; }catch(_){}
-  }
-}
-carregarNovos();
-
 /* ---------- lê a tela do CFM ---------- */
 function lerCFM(txt){
   const t=String(txt||"").replace(/\r/g,"");
@@ -571,74 +556,25 @@ function atualizarInfo(){
     (ja?`<br>⚠️ Esta estação já existe (${esc(ja.cidade)} — ${esc(ja.rua)}). Adicionar vai <b>atualizar</b> os dados dela.`:"");
   return true;
 }
-function abrirAdicionar(e){ if(e) e.preventDefault(); $("addOv").hidden=false; lerAdmin().then(atualizarCfg); $("addTxt").focus(); }
+function abrirAdicionar(e){ if(e) e.preventDefault(); $("addOv").hidden=false; mostrarPendentes(); $("addTxt").focus(); }
 function fecharAdicionar(){ $("addOv").hidden=true; }
 
-/* ---------- GitHub: chave guardada CRIPTOGRAFADA com a senha do admin ----------
-   Dados/CSL-admin.json = { salt, iv, ct, iter } — AES-GCM 256 com chave derivada da senha (PBKDF2-SHA256).
-   Sem a senha não dá para usar a chave; a senha nunca é gravada em lugar nenhum. */
-const b64=s=>{const b=typeof s==="string"?new TextEncoder().encode(s):s;let x="";for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(x)};
-const debytes=s=>Uint8Array.from(atob(String(s).replace(/\n/g,"")),c=>c.charCodeAt(0));
-const deb64=s=>new TextDecoder().decode(debytes(s));
-let ADMIN=null;
-async function lerAdmin(){
-  const t="?t="+Date.now(), urls=[];
-  if(/^https?:$/.test(location.protocol)) urls.push("../"+ARQ_ADMIN+t);
-  urls.push(`https://raw.githubusercontent.com/${REPO}/main/${ARQ_ADMIN}${t}`);
-  for(const u of urls){ try{ const r=await fetch(u,{cache:"no-store"}); if(r.ok){ const j=await r.json(); if(j&&j.ct){ ADMIN=j; return j; } } }catch(_){} }
-  return ADMIN;
+/* ---------- pedido no GitHub (o login do GitHub é a "senha") ---------- */
+function urlPedido(lista){
+  const corpo="Pedido criado pelo **CSL 2.0** — clique em **Create** para incluir no banco de dados.\n\n"+
+    lista.map(o=>`- ${o.sigla_loc} ${o.sigla_est} — ${o.municipio}/${o.uf} — ${o.endereco}`).join("\n")+
+    "\n\n```json\n"+JSON.stringify(lista.length===1?lista[0]:lista,null,1)+"\n```\n";
+  const titulo="CSL: adicionar "+lista.map(o=>o.sigla_loc+" "+o.sigla_est).join(", ");
+  return `https://github.com/${REPO_BANCO}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(corpo)}`;
 }
-async function chaveDaSenha(senha,salt,iter){
-  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(senha),"PBKDF2",false,["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
-}
-async function cifrar(token,senha){
-  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), iter=600000;
-  const k=await chaveDaSenha(senha,salt,iter);
-  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,new TextEncoder().encode(token)));
-  return {versao:1,iter,salt:b64(salt),iv:b64(iv),ct:b64(ct),configurado_em:hoje()};
-}
-async function decifrar(senha){
-  const a=ADMIN||await lerAdmin(); if(!a) throw new Error("sem-admin");
-  const k=await chaveDaSenha(senha,debytes(a.salt),a.iter||600000);
-  try{ return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:debytes(a.iv)},k,debytes(a.ct))); }
-  catch(_){ throw new Error("senha"); }
-}
-async function gh(token,metodo,caminho,corpo){
-  return fetch("https://api.github.com/repos/"+REPO+caminho,{method:metodo,cache:"no-store",
-    headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},
-    body:corpo?JSON.stringify(corpo):undefined});
-}
-async function gravarArquivo(token,caminho,mexer,msg){
-  for(let tent=0;tent<2;tent++){
-    const g=await gh(token,"GET","/contents/"+encodeURI(caminho)+"?ref=main");
-    if(g.status===401||g.status===403) throw new Error("A chave do GitHub foi recusada (vencida ou sem permissão Contents: Read and write).");
-    let atual=null,sha;
-    if(g.ok){ const j=await g.json(); sha=j.sha; try{ atual=deb64(j.content); }catch(_){} }
-    else if(g.status!==404) throw new Error("Não consegui ler o arquivo no GitHub (HTTP "+g.status+").");
-    const r=await gh(token,"PUT","/contents/"+encodeURI(caminho),{message:msg,content:b64(mexer(atual)),branch:"main",...(sha?{sha}:{})});
-    if(r.ok) return;
-    if(r.status!==409&&r.status!==422) throw new Error("O GitHub recusou o envio (HTTP "+r.status+").");
-  }
-  throw new Error("O arquivo mudou no GitHub enquanto enviava. Tente de novo.");
-}
-function textoArquivo(linhas){
-  return '{\n  "leia_me": "Estações incluídas pelo CSL 2.0 (botão \\"adicionar estação\\"). O CSL junta estas linhas com a base principal (Dados-CLS-Nodeb.json); a mesma sigla substitui o registro antigo.",\n'+
-    '  "atualizado_em": "'+hoje()+'",\n  "linhas": [\n'+linhas.map(l=>"    "+JSON.stringify(l)).join(",\n")+"\n  ]\n}\n";
-}
-async function enviarEstacao(o,token){
-  let linhas=[];
-  await gravarArquivo(token,ARQ_NOVOS,atual=>{
-    try{ linhas=(atual?JSON.parse(atual).linhas:[])||[]; }catch(_){ linhas=[]; }
-    linhas=linhas.filter(x=>chaveNovo(x)!==chaveNovo(o)); linhas.push(o);
-    return textoArquivo(linhas);
-  },"CSL: "+o.sigla_loc+" "+o.sigla_est+" (adicionado pelo CSL 2.0)");
-  NOVOS_REMOTO=linhas; recompor();
-}
-function atualizarCfg(){
-  $("cfgSt").innerHTML=ADMIN?`✅ Senha do admin configurada${ADMIN.configurado_em?" em "+esc(ADMIN.configurado_em.split("-").reverse().join("/")):""}. Preencha abaixo só se quiser <b>trocar</b> a chave ou a senha.`
-                            :`⚠️ Ainda não há senha do admin. Configure abaixo para liberar o cadastro.`;
-  if(!ADMIN) $("addCfg").open=true;
+function mostrarPendentes(){
+  const p=pendentes(); $("addPend").hidden=!p.length;
+  $("pendTit").textContent=`⏳ Aguardando entrar no banco (${p.length})`;
+  $("pendLista").innerHTML=p.map((o,i)=>`<div class="addinfo" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span style="flex:1;min-width:200px"><b>${esc(o.sigla_loc+" "+o.sigla_est)}</b> — ${esc(o.municipio)}/${esc(o.uf)} <small>(${esc((o.adicionado_em||"").split("-").reverse().join("/"))})</small></span>
+      <a class="btn copy sm" href="${esc(urlPedido([o]))}" target="_blank" rel="noopener">Abrir pedido no GitHub ↗</a>
+      <button class="btn ghost sm" type="button" data-rem="${i}">Remover</button></div>`).join("")+
+    (p.length>1?`<div class="prow"><a class="btn ghost sm" href="${esc(urlPedido(p))}" target="_blank" rel="noopener">Pedido único com todas ↗</a></div>`:"");
 }
 
 function montarCSL(l,P){
@@ -872,40 +808,23 @@ $("addOv").addEventListener("click",e=>{ if(e.target.id==="addOv") fecharAdicion
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("addOv").hidden) fecharAdicionar(); });
 $("addTxt").addEventListener("input",()=>preencherForm(lerCFM($("addTxt").value)));
 Object.keys(CAMPOS).forEach(id=>$(id).addEventListener("input",atualizarInfo));
-$("addOk").onclick=async()=>{
+$("addOk").onclick=()=>{
   if(!pronto) return toast("Aguarde a base carregar.");
   if(!atualizarInfo()) return;
-  const senha=$("addSenha").value;
-  if(!senha){ $("addSenha").focus(); return toast("🔒 Digite a senha do admin para cadastrar."); }
-  const bt=$("addOk"); bt.disabled=true; bt.textContent="Enviando…";
-  try{
-    const token=await decifrar(senha);
-    const o={...lerForm(),adicionado_em:hoje()};
-    await enviarEstacao(o,token);
-    fecharAdicionar(); $("addTxt").value=""; preencherForm({});
-    const r=BASE.find(x=>x.novo&&norm(x.siglas.replace(" / "," "))===chaveNovo(o)); if(r) abrir(r);
-    toast("✅ "+o.sigla_loc+" "+o.sigla_est+" cadastrada — em cerca de 1 minuto aparece para todos.");
-  }catch(err){
-    toast(err.message==="senha"?"🔒 Senha do admin incorreta.":err.message==="sem-admin"?"⚠️ A senha do admin ainda não foi configurada.":"⚠️ "+err.message);
-  }finally{ bt.disabled=false; bt.textContent="Adicionar"; }
+  const o={...lerForm(),adicionado_em:hoje()};
+  gravarPendentes(pendentes().filter(x=>chaveNovo(x)!==chaveNovo(o)).concat([o]));
+  const jan=window.open(urlPedido([o]),"_blank");   /* sem "noopener" aqui: com ele o navegador sempre devolve null */
+  if(jan) try{ jan.opener=null; }catch(_){}
+  recompor();
+  fecharAdicionar(); $("addTxt").value=""; preencherForm({});
+  const r=BASE.find(x=>x.novo&&norm(x.siglas.replace(" / "," "))===chaveNovo(o)); if(r) abrir(r);
+  toast(jan===null?"✅ Adicionada aqui. O navegador bloqueou a aba do GitHub — use “Abrir pedido no GitHub” em adicionar estação."
+                   :"✅ Adicionada aqui. No GitHub, clique em Create para entrar no banco de dados.");
 };
-$("cfgSalvar").onclick=async()=>{
-  const tok=$("cfgTok").value.trim(), s1=$("cfgSenha").value, s2=$("cfgSenha2").value;
-  if(!tok) return toast("Cole a chave do GitHub.");
-  if(s1.length<8) return toast("A senha precisa ter pelo menos 8 caracteres.");
-  if(s1!==s2) return toast("As senhas não conferem.");
-  const bt=$("cfgSalvar"); bt.disabled=true;
-  try{
-    const r=await gh(tok,"GET","");
-    if(!r.ok) throw new Error("Chave do GitHub inválida (HTTP "+r.status+").");
-    const j=await r.json(); if(j.permissions&&j.permissions.push===false) throw new Error("A chave não tem permissão de escrita no repositório.");
-    const novo=await cifrar(tok,s1);
-    await gravarArquivo(tok,ARQ_ADMIN,()=>JSON.stringify(novo,null,2)+"\n","CSL: configura a senha do admin (chave criptografada)");
-    ADMIN=novo; $("cfgTok").value=$("cfgSenha").value=$("cfgSenha2").value=""; $("addCfg").open=false; atualizarCfg();
-    toast("✅ Senha do admin configurada.");
-  }catch(err){ toast("⚠️ "+err.message); }
-  finally{ bt.disabled=false; }
-};
+$("pendLista").addEventListener("click",e=>{
+  const b=e.target.closest("[data-rem]"); if(!b) return;
+  const p=pendentes(); p.splice(+b.dataset.rem,1); gravarPendentes(p); recompor(); mostrarPendentes();
+});
 $("troca").addEventListener("click",e=>{e.preventDefault(); $("p-txt").textContent="Selecione um arquivo dados.json no formato do banco unificado."; $("p-lista").innerHTML=""; $("panel").style.display="block"; $("inicio").scrollIntoView({behavior:"smooth"}) });
 
 carregar();
