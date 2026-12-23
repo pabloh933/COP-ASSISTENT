@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "COP - SIT Link",
+  "version": "1.0",
+  "description": "Abre o SIT no endereço que funciona neste computador (sit.nocclaro.com.br ou sit.nocclarobrasil.com.br) e grava o que funcionou. Criado por COP: Pablo H Alves.",
+  "permissions": ["webNavigation", "declarativeNetRequest", "storage"],
+  "host_permissions": [
+    "http://sit.nocclaro.com.br/*", "https://sit.nocclaro.com.br/*",
+    "http://sit.nocclarobrasil.com.br/*", "https://sit.nocclarobrasil.com.br/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "SIT Link", "default_icon": { "16": "icone16.png", "48": "icone48.png", "128": "icone128.png" } },
+  "icons": { "16": "icone16.png", "48": "icone48.png", "128": "icone128.png" }
+}
