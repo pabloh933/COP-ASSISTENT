@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+body{font:13px system-ui,Segoe UI,Arial;margin:0;width:300px;color:#0f172a}
+header{background:#0b2545;color:#fff;padding:10px 12px;font-weight:700}
+main{padding:12px}
+.st{background:#f1f5f9;border-radius:8px;padding:9px 10px;margin-bottom:10px}
+.st b{display:block;font-size:14px;margin-top:2px;word-break:break-all}
+button{display:block;width:100%;margin:6px 0;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;font:inherit;text-align:left}
+button:hover{border-color:#f97316}
+button.on{border-color:#f97316;background:#fff4ec;font-weight:600}
+small{color:#64748b}
+footer{padding:0 12px 10px;color:#94a3b8;font-size:11px}
+</style></head>
+<body>
+<header>SIT Link</header>
+<main>
+  <div class="st">Endereço do SIT neste computador:<b id="atual">…</b><small id="info"></small></div>
+  <button id="b0" data-h="sit.nocclaro.com.br">Usar sit.nocclaro.com.br</button>
+  <button id="b1" data-h="sit.nocclarobrasil.com.br">Usar sit.nocclarobrasil.com.br</button>
+  <button id="auto">🔄 Automático (descobrir de novo)</button>
+  <button id="abrir">Abrir o SIT</button>
+  <small>Se o endereço gravado der erro, a extensão troca para o outro sozinha.</small>
+</main>
+<footer>Criado por COP: Pablo H Alves</footer>
+<script src="popup.js"></script>
+</body></html>
